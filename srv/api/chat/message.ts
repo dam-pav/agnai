@@ -1,5 +1,6 @@
 import { getPlaces, recordPlaceVisit, recordImpersonatedPlaceVisit } from '../../db/places'
 import {
+  participantVariables,
   withVariableSchema,
   variableState,
   variableContext,
@@ -237,7 +238,7 @@ export const generateMessageV2 = handle(async (req, res) => {
     })
   }
 
-  const variableDefs = chat.variables || []
+  const variableDefs = participantVariables(chat.variables || [], replyAs._id)
   const variableGeneration =
     variableDefs.length > 0 &&
     !chat.variableUpdatesDisabled &&

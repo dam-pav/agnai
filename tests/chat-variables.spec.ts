@@ -9,6 +9,7 @@ import {
   validateVariableDefinition,
   validateVariableInstances,
   resolveVariables,
+  participantVariables,
   variableContext,
   variableState,
   modifierField,
@@ -104,6 +105,46 @@ describe('Chat variables', () => {
       .and.include('Bob is very cold')
       .and.include('Main is very cold')
     expect(context).not.to.include('{{char}}')
+  })
+  it('limits context, modifier schemas and updates to the replying character and shared scenario', () => {
+    const all = resolveVariables(
+      [owner, { ...owner, _id: 'bob', name: 'Bob' }, { ...owner, _id: 'world', kind: 'scenario' }],
+      [cls],
+      'Alice'
+    )
+    const [alice, bob, scenario] = all
+    const before = variableState(all, [])
+    for (const character of [alice, bob]) {
+      const other = character === alice ? bob : alice
+      const scoped = participantVariables(all, character.ownerId)
+      expect(scoped.map((def) => def.id)).to.deep.equal([character.id, scenario.id])
+      const context = variableContext(scoped, before)
+      expect(context).to.include(`${character.ownerName} — Temperature`)
+      expect(context.split('\n')).not.to.include(
+        `${other.ownerName} — Temperature: 0 (range -50 to 50)`
+      )
+      expect(context).not.to.include(modifierField(other.id, 'warm'))
+      const schema = withVariableSchema(undefined, scoped)
+      expect(schema.schema.map((field) => field.name)).not.to.include(
+        modifierField(other.id, 'warm')
+      )
+      const result = finalizeVariableOutput(
+        {
+          response: 'Hello',
+          history: 'Hello',
+          imageCaption: '',
+          values: { ...selections(character, true), ...selections(scenario) },
+        },
+        scoped,
+        before
+      )
+      expect(result.variables!.values).not.to.have.property(other.id)
+      const after = variableState(all, [{ _id: 'reply', json: result }])
+      expect(after[character.id]).to.equal(3)
+      expect(after[other.id]).to.equal(0)
+    }
+    expect(participantVariables([alice], 'bob')).to.deep.equal([])
+    expect(participantVariables([], 'bob')).to.deep.equal([])
   })
   it('includes both endpoints and every overlapping context band', () => {
     const def = defs()[0]

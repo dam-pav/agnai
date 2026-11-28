@@ -4,6 +4,7 @@ import { readFileSync } from 'fs'
 import { resolve } from 'path'
 import { runInNewContext } from 'vm'
 import ts from 'typescript'
+import * as variables from '../common/chat-variables'
 import * as reasoning from '../common/reasoning'
 import * as requests from '../common/requests/util'
 import * as schema from '../common/guidance/json-schema'
@@ -21,6 +22,7 @@ function fixture() {
       }),
     },
     '/common/prompt': { registerTemplateLocator: () => {} },
+    '/common/chat-variables': variables,
     '/common/reasoning': reasoning,
     '/common/requests/util': requests,
     '/common/guidance/json-schema': schema,
@@ -65,7 +67,7 @@ function fixture() {
         chat: { _id: 'chat' },
         settings: { streamResponse: true },
         replacing: { _id: 'message', msg: 'Previous answer' },
-        replyAs: { name: 'Alice' },
+        replyAs: { _id: 'alice', name: 'Alice' },
       },
       entities: { chat: {}, settings: {} },
       schema: prepared,

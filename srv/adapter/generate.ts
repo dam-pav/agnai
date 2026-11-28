@@ -1,4 +1,4 @@
-import { assertVariableSupport } from '/common/chat-variables'
+import { assertVariableSupport, participantVariables } from '/common/chat-variables'
 import { AIAdapter, getAdapter, isThirdPartyPreset } from '../../common/adapters'
 import { mapPresetsToAdapter, defaultPresets, getFallbackPreset } from '/common/presets'
 import { store } from '../db'
@@ -330,7 +330,7 @@ export async function createChatStream(
   const subscription = await getSubscriptionPreset(opts.user, !!guestSocketId, opts.settings)
   opts.subscription = subscription
   if (
-    opts.chat.variables?.length &&
+    participantVariables(opts.chat.variables || [], opts.replyAs._id).length > 0 &&
     !opts.chat.variableUpdatesDisabled &&
     opts.kind !== 'summary' &&
     opts.kind !== 'chat-query'

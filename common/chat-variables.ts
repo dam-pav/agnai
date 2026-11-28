@@ -214,6 +214,13 @@ export function resolveVariables(
   check(result.length <= 100, 'at most 100 variables may be active')
   return result
 }
+/** Character variables are private to their owner; scenario variables are shared. */
+export function participantVariables(
+  defs: ResolvedVariable[],
+  characterId: string
+): ResolvedVariable[] {
+  return defs.filter((def) => def.ownerKind === 'scenario' || def.ownerId === characterId)
+}
 export function validateResolvedVariables(value: ResolvedVariable[]): void {
   check(Array.isArray(value) && value.length <= 100, 'invalid chat snapshot')
   const seen = new Set<string>()

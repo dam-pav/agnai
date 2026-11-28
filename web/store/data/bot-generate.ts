@@ -1,5 +1,6 @@
 import { getChatPlaces } from './places'
 import {
+  participantVariables,
   variableState,
   variableContext,
   withVariableSchema,
@@ -412,7 +413,11 @@ async function handleStreamTick(
     case 'done': {
       if (!!opts.state) return
 
-      if (opts.signal.signal.aborted && req.entities.chat.variables?.length) return
+      const variableDefs = participantVariables(
+        req.entities.chat.variables || [],
+        req.request.replyAs._id
+      )
+      if (opts.signal.signal.aborted && variableDefs.length) return
       opts.state = 'done'
       const trimmed = sanitize(prefix + tick.response)
       const parsed = extractReasoning(trimmed, { tags: req.request.settings?.reasoning })
@@ -431,7 +436,7 @@ async function handleStreamTick(
       }
 
       if (
-        (req.entities.chat.variables || []).length &&
+        variableDefs.length > 0 &&
         !req.entities.chat.variableUpdatesDisabled &&
         opts.kind !== 'summary' &&
         opts.kind !== 'chat-query'
@@ -440,11 +445,7 @@ async function handleStreamTick(
           throw new Error(
             'The model did not return structured variable output. No variable changes were saved.'
           )
-        tick.json = finalizeVariableOutput(
-          tick.json,
-          req.entities.chat.variables!,
-          req.props.variableBefore
-        )
+        tick.json = finalizeVariableOutput(tick.json, variableDefs, req.props.variableBefore)
       }
 
       await handlePostStreamResponse({
@@ -759,7 +760,7 @@ async function getActivePromptOptions(
   const promptOpts = {
     places: await getChatPlaces(entities.chat._id),
     variableContext: variableContext(
-      entities.chat.variables || [],
+      participantVariables(entities.chat.variables || [], props.replyAs._id),
       props.variableBefore,
       props.impersonate?.name || entities.profile.handle,
       !entities.chat.variableUpdatesDisabled
@@ -883,7 +884,7 @@ async function createActiveChatPrompt(opts: GenerateOpts) {
         }
       : presetDefs?.schema
 
-  const variableDefs = entities.chat.variables || []
+  const variableDefs = participantVariables(entities.chat.variables || [], props.replyAs._id)
   const variableGeneration =
     variableDefs.length > 0 &&
     !entities.chat.variableUpdatesDisabled &&
@@ -934,7 +935,7 @@ async function createActiveChatPrompt(opts: GenerateOpts) {
   const promptOpts: PromptOpts = {
     places: await getChatPlaces(entities.chat._id),
     variableContext: variableContext(
-      entities.chat.variables || [],
+      participantVariables(entities.chat.variables || [], props.replyAs._id),
       props.variableBefore,
       props.impersonate?.name || entities.profile.handle,
       !entities.chat.variableUpdatesDisabled
