@@ -80,6 +80,7 @@ const newCharacterValidator = {
 const personaValidator = {
   kind: PERSONA_FORMATS,
   attributes: 'any',
+  privateAttributes: ['string?'],
 } as const
 
 const createCharacter = handle(async (req) => {

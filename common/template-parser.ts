@@ -656,8 +656,9 @@ function renderProp(
         case 'personality':
           return formatCharacter(
             bot.name,
-            bot.persona,
-            bot.persona.kind /* || opts.chat.overrides.kind */ // looks like the || operator's left hand side is always truthy - @malfoyslastname
+            bot._id === opts.char?._id ? opts.chat?.overrides ?? bot.persona : bot.persona,
+            undefined,
+            bot._id === (opts.replyAs || opts.char)?._id
           )
       }
     }

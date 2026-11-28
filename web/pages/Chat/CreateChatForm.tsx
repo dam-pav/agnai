@@ -3,7 +3,11 @@ import { Check, X } from 'lucide-solid'
 import { Component, createEffect, createMemo, createSignal, JSX, on, onMount, Show } from 'solid-js'
 import Button from '../../shared/Button'
 import Select from '../../shared/Select'
-import PersonaAttributes, { fromAttrs, toAttrs } from '../../shared/PersonaAttributes'
+import PersonaAttributes, {
+  fromAttrs,
+  getPrivateAttributes,
+  toAttrs,
+} from '../../shared/PersonaAttributes'
 import TextInput from '../../shared/TextInput'
 import {
   characterStore,
@@ -45,7 +49,7 @@ type ChatState = {
   systemPrompt: string
   postHistoryInstructions: string
   personaKind: NonNullable<AppSchema.Persona['kind']>
-  personaAttrs: Array<{ key: string; values: string }>
+  personaAttrs: Array<{ key: string; values: string; private?: boolean }>
 }
 
 const CreateChatForm: Component<{
@@ -164,7 +168,11 @@ const CreateChatForm: Component<{
           scenario: state.scenario,
           sampleChat: state.sampleChat,
           genPreset: state.presetId,
-          overrides: { kind: state.personaKind, attributes: fromAttrs(state.personaAttrs) },
+          overrides: {
+            kind: state.personaKind,
+            attributes: fromAttrs(state.personaAttrs),
+            privateAttributes: getPrivateAttributes(state.personaAttrs),
+          },
         }
       : {
           greeting: undefined,
@@ -397,7 +405,7 @@ function getInitState(char?: AppSchema.Character, previous?: Partial<ChatState>)
     postHistoryInstructions: '',
 
     personaKind: char?.persona?.kind || 'text',
-    personaAttrs: toAttrs(char?.persona?.attributes),
+    personaAttrs: toAttrs(char?.persona?.attributes, char?.persona?.privateAttributes),
   }
 }
 

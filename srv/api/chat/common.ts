@@ -4,6 +4,7 @@ import { sanitise } from '/common/requests/util'
 export const personaValidator = {
   kind: ['wpp', 'sbf', 'boostyle', 'text', 'attributes'],
   attributes: 'any',
+  privateAttributes: ['string?'],
 } as const
 
 export function extractActions(text: string) {

@@ -13,7 +13,11 @@ import {
 import { AppSchema } from '../../../common/types/schema'
 import Button from '../../shared/Button'
 import Select from '../../shared/Select'
-import PersonaAttributes, { fromAttrs, toAttrs } from '../../shared/PersonaAttributes'
+import PersonaAttributes, {
+  fromAttrs,
+  getPrivateAttributes,
+  toAttrs,
+} from '../../shared/PersonaAttributes'
 import TextInput from '../../shared/TextInput'
 import {
   chatStore,
@@ -214,7 +218,7 @@ const ChatSettings: Component<{
 
         if (prop === 'persona') {
           const next = [...edit.personaAttrs]
-          next[index] = { key: trait || 'text', values: res }
+          next[index] = { ...next[index], key: trait || 'text', values: res }
           setEdit('personaAttrs', next)
           return
         }
@@ -246,6 +250,7 @@ const ChatSettings: Component<{
       overrides: {
         kind: edit.personaKind,
         attributes: fromAttrs(edit.personaAttrs),
+        privateAttributes: getPrivateAttributes(edit.personaAttrs),
       },
       imageSource: edit.imageSource,
       scenarioIds: edit.scenarioId ? [edit.scenarioId] : [],
@@ -585,7 +590,10 @@ function getInitState(chat?: AppSchema.Chat, char?: AppSchema.Character) {
     postHistoryInstructions: chat?.postHistoryInstructions || '',
 
     personaKind: chat?.overrides?.kind || char?.persona.kind || 'text',
-    personaAttrs: toAttrs(chat?.overrides?.attributes || char?.persona.attributes),
+    personaAttrs: toAttrs(
+      chat?.overrides?.attributes || char?.persona.attributes,
+      (chat?.overrides || char?.persona)?.privateAttributes
+    ),
   }
 }
 

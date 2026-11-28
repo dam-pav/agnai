@@ -93,15 +93,24 @@ export function exportCharacter(char: AppSchema.Character, target: 'tavern' | 'o
 export function formatCharacter(
   name: string,
   persona: AppSchema.Persona,
-  kind?: AppSchema.Persona['kind']
+  kind?: AppSchema.Persona['kind'],
+  includePrivate = true
 ) {
   if (!kind && !persona?.kind) {
     return `[Character not fully loaded]`
   }
 
+  const attributes = includePrivate
+    ? persona.attributes
+    : Object.fromEntries(
+        Object.entries(persona.attributes).filter(
+          ([key]) => !persona.privateAttributes?.includes(key)
+        )
+      )
+
   switch (kind || persona.kind) {
     case 'wpp': {
-      const attrs = Object.entries(persona.attributes)
+      const attrs = Object.entries(attributes)
         .map(([key, values]) => `${key}(${values.map(quote).join(' + ')})`)
         .join('\n')
 
@@ -109,7 +118,7 @@ export function formatCharacter(
     }
 
     case 'sbf': {
-      const attrs = Object.entries(persona.attributes).map(
+      const attrs = Object.entries(attributes).map(
         ([key, values]) => `${key}: ${values.map(quote).join(', ')}`
       )
 
@@ -117,7 +126,7 @@ export function formatCharacter(
     }
 
     case 'boostyle': {
-      const attrs = Object.values(persona.attributes).reduce(
+      const attrs = Object.values(attributes).reduce(
         (prev, curr) => {
           prev.push(...curr)
           return prev
@@ -128,7 +137,7 @@ export function formatCharacter(
     }
 
     case 'attributes': {
-      const attrs = Object.entries(persona.attributes)
+      const attrs = Object.entries(attributes)
         .map(([key, value]) => `${key}: ${value.join(', ')}`)
         .join('\n')
 
@@ -136,7 +145,7 @@ export function formatCharacter(
     }
 
     case 'text': {
-      const text = persona.attributes.text?.[0]
+      const text = attributes.text?.[0]
       return text || ''
     }
   }

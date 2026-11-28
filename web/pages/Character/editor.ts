@@ -4,7 +4,7 @@ import { SetStoreFunction, createStore } from 'solid-js/store'
 import { AppSchema, VoiceSettings } from '/common/types'
 import { FullSprite } from '/common/types/sprite'
 import { defaultCulture } from '/web/shared/CultureCodes'
-import { fromAttrs, toAttrs } from '/web/shared/PersonaAttributes'
+import { fromAttrs, getPrivateAttributes, toAttrs } from '/web/shared/PersonaAttributes'
 import { NewCharacter, characterStore, toastStore, userStore } from '/web/store'
 import { generateField } from './generate-char'
 import { ImageSettings } from '/common/types/image-schema'
@@ -22,7 +22,7 @@ export type EditorState = {
   editId?: string
   name: string
   personaKind: AppSchema.Character['persona']['kind']
-  personaAttrs: Array<{ key: string; values: string }>
+  personaAttrs: Array<{ key: string; values: string; private?: boolean }>
   description: string
   appearance: string
   scenario: string
@@ -305,7 +305,7 @@ export function useCharEditor(editing?: NewCharacter & { _id?: string; __type?: 
 
         if (field === 'persona') {
           const next = [...state.personaAttrs]
-          next[index] = { key: trait || 'text', values: res }
+          next[index] = { ...next[index], key: trait || 'text', values: res }
           setState('personaAttrs', next)
           updateCache(state)
 
@@ -356,7 +356,7 @@ export function useCharEditor(editing?: NewCharacter & { _id?: string; __type?: 
         ...char,
         flags: {},
         personaKind,
-        personaAttrs: toAttrs(char?.persona?.attributes),
+        personaAttrs: toAttrs(char?.persona?.attributes, char?.persona?.privateAttributes),
         alternateGreetings: char?.alternateGreetings || [],
         book: char?.characterBook,
         voice: char?.voice || { service: undefined },
@@ -486,6 +486,7 @@ function getPayload(state: EditorState, original?: NewCharacter) {
     persona: {
       kind: state.personaKind,
       attributes: fromAttrs(state.personaAttrs),
+      privateAttributes: getPrivateAttributes(state.personaAttrs),
     },
     variables: state.variables || [],
     json: {

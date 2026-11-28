@@ -7,12 +7,16 @@ import { FullSprite } from './sprite'
 import { VoiceSettings } from './texttospeech-schema'
 
 /** Description of the character or user */
-export type Persona =
+export type Persona = {
+  /** Attribute names visible only in the owning character's prompt. */
+  privateAttributes?: string[]
+} & (
   | {
       kind: PersonaFormat
       attributes: { [key: string]: string[] }
     }
   | { kind: 'text'; attributes: { text: [string] } }
+)
 
 export interface BaseCharacter {
   _id: string

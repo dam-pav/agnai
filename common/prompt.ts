@@ -581,7 +581,8 @@ export async function buildPromptPlaceholders(
         formatCharacter(
           opts.impersonate.name,
           opts.impersonate.persona,
-          opts.impersonate.persona.kind
+          opts.impersonate.persona.kind,
+          opts.impersonate._id === replyAs._id
         )
       )
     }
@@ -612,7 +613,12 @@ export async function buildPromptPlaceholders(
       personalities.add(bot._id)
       parts.allPersonas.push(
         `${bot.name}'s personality: ${replace(
-          formatCharacter(bot.name, bot.persona, bot.persona.kind),
+          formatCharacter(
+            bot.name,
+            isMainCharacter ? chat.overrides ?? bot.persona : bot.persona,
+            undefined,
+            false
+          ),
           bot.name
         )}`
       )

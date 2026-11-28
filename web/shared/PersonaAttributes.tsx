@@ -10,6 +10,7 @@ import {
   Show,
 } from 'solid-js'
 import Button from './Button'
+import { Toggle } from './Toggle'
 import { FormLabel } from './FormLabel'
 import TextInput from './TextInput'
 import { getEncoder } from '/common/tokenize'
@@ -18,7 +19,7 @@ import { AppSchema } from '/common/types'
 import { SetStoreFunction } from 'solid-js/store'
 import { createDebounce } from './util'
 
-type Attr = { key: string; values: string }
+export type Attr = { key: string; values: string; private?: boolean }
 
 export type PersonaState = Record<string, string[]>
 
@@ -74,7 +75,14 @@ const PersonaAttributes: Component<{
             }
           }
 
-          props.setter([{ key: 'text', values: squished.join('\n\n') }].concat(props.state))
+          props.setter([
+            {
+              key: 'text',
+              values: squished.join('\n\n'),
+              private: props.state.some((a) => a.private),
+            },
+            ...props.state,
+          ])
         }
 
         // If we switch from text -> attrs, omit the 'text' attribute if it is the squished version from above
@@ -83,7 +91,7 @@ const PersonaAttributes: Component<{
           if (!text) return
 
           if (props.state.length === 1) {
-            props.setter([{ key: 'personality', values: props.state[0].values }])
+            props.setter([{ ...props.state[0], key: 'personality' }])
             return
           }
 
@@ -133,10 +141,15 @@ const PersonaAttributes: Component<{
     props.setter(next)
   }
 
-  const update = (attr: Attr, index: number, prop: 'key' | 'values', value: string) => {
+  const update = (
+    attr: Attr,
+    index: number,
+    prop: 'key' | 'values' | 'private',
+    value: string | boolean
+  ) => {
     const upd = {
-      key: prop === 'key' ? value : attr.key,
-      values: prop === 'values' ? value : attr.values,
+      ...attr,
+      [prop]: value,
     }
 
     const next = props.state.map((a, i) => (i === index ? upd : a))
@@ -176,7 +189,18 @@ const PersonaAttributes: Component<{
             placeholder="Example: {{char}} is a tall man who likes {{user}}."
             tokenCount={() => updateCount()}
             disabled={props.disabled}
-            onChange={(ev) => props.setter([{ key: 'text', values: ev.currentTarget.value }])}
+            onChange={(ev) =>
+              props.setter([{ ...props.state[0], key: 'text', values: ev.currentTarget.value }])
+            }
+          />
+          <Toggle
+            label="Private"
+            helperText="Only included in this character's own prompt."
+            value={props.state[0]?.private || false}
+            disabled={props.disabled}
+            onChange={(value) =>
+              update(props.state[0] || { key: 'text', values: '' }, 0, 'private', value)
+            }
           />
         </div>
       </Show>
@@ -211,7 +235,12 @@ const Attribute: Component<{
   attr: Attr
   index: number
   remove: (i: number) => void
-  update: (attr: Attr, index: number, prop: 'key' | 'values', value: string) => void
+  update: (
+    attr: Attr,
+    index: number,
+    prop: 'key' | 'values' | 'private',
+    value: string | boolean
+  ) => void
   disabled?: boolean
   generate?: (prop: string, trait?: string) => void
   // editor?: CharEditor
@@ -241,6 +270,13 @@ const Attribute: Component<{
         </Button>
       </div>
 
+      <Toggle
+        label="Private"
+        helperText="Only included in this character's own prompt."
+        value={props.attr.private || false}
+        disabled={props.disabled}
+        onChange={(value) => props.update(props.attr, props.index, 'private', value)}
+      />
       <TextInput
         placeholder="Comma separate attributes. E.g: tall, brunette, athletic"
         value={props.attr.values}
@@ -254,12 +290,13 @@ const Attribute: Component<{
 
 export default PersonaAttributes
 
-export function toAttrs(value?: Record<string, string[]>) {
+export function toAttrs(value?: Record<string, string[]>, privateAttributes?: string[]) {
   if (!value) return defaultAttrs
 
   const attrs = Object.entries(value).map<Attr>(([key, values]) => ({
     key,
     values: values.join(', '),
+    private: privateAttributes?.includes(key) || false,
   }))
   return attrs
 }
@@ -271,4 +308,8 @@ export function fromAttrs(attrs: Array<{ key: string; values: string }>) {
   }
 
   return map
+}
+
+export function getPrivateAttributes(attrs: Attr[]) {
+  return attrs.filter((attr) => attr.private).map((attr) => attr.key)
 }
