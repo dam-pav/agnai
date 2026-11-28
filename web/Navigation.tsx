@@ -1,5 +1,6 @@
 import { A, useLocation, useSearchParams } from '@solidjs/router'
 import {
+  MapPin,
   Activity,
   Bell,
   Book,
@@ -288,6 +289,10 @@ const UserNavigation: Component = () => {
         </Show>
 
         <CharacterLink />
+        <Item href="/places" ariaLabel="Places">
+          <MapPin aria-hidden="true" />
+          <span>Places</span>
+        </Item>
 
         <ChatLink />
 
@@ -373,6 +378,10 @@ const GuestNavigation: Component = () => {
           <UserProfile />
 
           <CharacterLink />
+          <Item href="/places" ariaLabel="Places">
+            <MapPin aria-hidden="true" />
+            <span>Places</span>
+          </Item>
 
           <Show when={page.flags.chub}>
             <Item href="/chub" ariaLabel="Character hub">

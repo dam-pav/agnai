@@ -43,6 +43,7 @@ export function selfHosting() {
 
 export const KEYS = {
   characters: 'characters',
+  places: 'places',
   profile: 'profile',
   messages: 'messages',
   config: 'config',
@@ -56,6 +57,7 @@ export const KEYS = {
 }
 
 type LocalStorage = {
+  places: AppSchema.Place[]
   characters: AppSchema.Character[]
   chats: AppSchema.Chat[]
   profile: AppSchema.Profile
@@ -80,6 +82,7 @@ const fallbacks: { [key in StorageKey]: LocalStorage[key] } = {
     userId: 'anon',
     ...char,
   })),
+  places: [],
   chats: [],
   presets: [],
   config: {
@@ -147,6 +150,7 @@ export async function handleGuestInit() {
       localStore.set('memory', res.result.books)
       localStore.set('scenario', res.result.scenario)
       localStore.set('variableClasses', res.result.variableClasses || [])
+      localStore.set('places', res.result.places || [])
       localStore.set('characters', res.result.characters)
       localStore.set('chats', res.result.chats)
       localStore.set('templates', res.result.templates)
@@ -189,6 +193,7 @@ async function getGuestInitEntities(config?: AppSchema.AppConfig) {
   const books = await localApi.loadItem('memory', true)
   const scenario = await localApi.loadItem('scenario', true)
   const variableClasses = await localApi.loadItem('variableClasses', true)
+  const places = await localApi.loadItem('places', true)
   const characters = await localApi.loadItem('characters', true)
   const chats = await localApi.loadItem('chats', true)
 
@@ -254,7 +259,18 @@ async function getGuestInitEntities(config?: AppSchema.AppConfig) {
 
   user._id = 'anon'
 
-  return { user, presets, profile, books, scenario, characters, chats, templates, variableClasses }
+  return {
+    user,
+    presets,
+    profile,
+    books,
+    scenario,
+    characters,
+    chats,
+    templates,
+    variableClasses,
+    places,
+  }
 }
 
 async function getGuestData() {
@@ -311,6 +327,7 @@ async function importGuestData(data: GuestEntities) {
     return
   }
 
+  await savePlaces(data.places || [])
   await saveBooks(data.books)
   await saveChars(data.characters)
   await saveChats(data.chats)
@@ -425,6 +442,10 @@ export async function saveVariableClasses(state: VariableClass[]) {
   await saveItem('variableClasses', state)
 }
 
+export async function savePlaces(state: AppSchema.Place[]) {
+  await saveItem('places', state)
+}
+
 export async function saveScenarios(state: AppSchema.ScenarioBook[]) {
   await saveItem('scenario', state)
 }
@@ -504,6 +525,7 @@ export const localApi = {
   saveBooks,
   saveTemplates,
   saveScenarios,
+  savePlaces,
   deleteChatMessages,
   loadItem,
   getMessages,

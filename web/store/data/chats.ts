@@ -1,3 +1,4 @@
+import { recordLocalPlaceVisit } from './places'
 import { localEmit } from '../socket'
 import { updateCharacterPresence } from '/common/participant-presence'
 import { resolveVariables, validateResolvedVariables } from '/common/chat-variables'
@@ -140,6 +141,7 @@ export async function editChat(
     delete next.scenario
   }
 
+  await recordLocalPlaceVisit(next)
   await localApi.saveChats(replace(id, chats, next))
   return localApi.result(next)
 }
@@ -168,6 +170,10 @@ export async function createChat(characterId: string, props: NewChat) {
     )
     chat.scenarioIds = [props.scenarioId]
     chat.memoryId = scenario?.memoryBookIds?.join(',') || undefined
+    if (scenario?.defaultPlaceId) {
+      const places = await loadItem('places')
+      chat.currentPlaceId = places.find((place) => place._id === scenario.defaultPlaceId)?._id
+    }
     const availableIds = new Set(
       chars.filter((item) => item.userId === char.userId).map((item) => item._id)
     )
@@ -202,6 +208,7 @@ export async function createChat(characterId: string, props: NewChat) {
   }
 
   await localApi.saveChats(chats.concat(chat))
+  await recordLocalPlaceVisit(chat)
 
   if (msg) await localApi.saveMessages(chat._id, [msg])
   return localApi.result(chat)
@@ -415,6 +422,7 @@ export async function addCharacter(chatId: string, charId: string) {
   }
 
   await localApi.saveChats(replace(chatId, chats, next))
+  await recordLocalPlaceVisit(next, [charId])
   localEmit({
     type: 'chat-character-added',
     chatId,
@@ -455,6 +463,8 @@ export async function upsertTempCharacter(
   temp[newchar._id] = newchar
   chat.tempCharacters = temp
 
+  if (newchar.favorite !== false && !newchar.deletedAt)
+    await recordLocalPlaceVisit(chat, [newchar._id])
   await localApi.saveChats(replace(chatId, chats, chat))
   return localApi.result({ success: true, char: newchar })
 }

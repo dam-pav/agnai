@@ -1,3 +1,4 @@
+import Places from './pages/Places'
 import './variables.css'
 import './tailwind.css'
 import './app.css'
@@ -55,6 +56,7 @@ const App: Component = () => {
   return (
     <Router root={Layout}>
       <CharacterRoutes />
+      <Route path="/places" component={Places} />
       <ScenarioRoutes />
       <Route path="/discord" component={() => <Redirect external="https://discord.agnai.chat" />} />
       <ChubRoutes />

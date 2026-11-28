@@ -1,5 +1,16 @@
+import { getPlaces } from '/web/store/data/places'
 import { VariableInstances } from '/web/shared/VariableInstances'
-import { Component, For, Show, createEffect, createMemo, createSignal, on, onMount } from 'solid-js'
+import {
+  Component,
+  For,
+  Show,
+  createEffect,
+  createMemo,
+  createResource,
+  createSignal,
+  on,
+  onMount,
+} from 'solid-js'
 import { characterStore, scenarioStore } from '../../store'
 import PageHeader from '../../shared/PageHeader'
 import Button from '../../shared/Button'
@@ -33,6 +44,7 @@ const init: AppSchema.ScenarioBook = {
   instructions: '',
   memoryBookIds: [],
   defaultCharacterIds: [],
+  defaultPlaceId: '',
 }
 
 const CreateScenario: Component = () => {
@@ -43,6 +55,7 @@ const CreateScenario: Component = () => {
     loading: x.loading,
     scenario: x.scenarios.find((s) => s._id === params.editId),
   }))
+  const [places, { refetch: reloadPlaces }] = createResource(getPlaces)
   const characters = characterStore((x) => x.characters)
 
   const [showDelete, setShowDelete] = createSignal(false)
@@ -90,7 +103,7 @@ const CreateScenario: Component = () => {
       () => scenarios.scenario,
       (s) => {
         if (!s) return
-        setState(s)
+        setState({ ...s, defaultPlaceId: s.defaultPlaceId || '' })
       }
     )
   )
@@ -146,10 +159,6 @@ const CreateScenario: Component = () => {
       <div class="text-lg font-bold">Scenario Details</div>
 
       <form class="flex flex-col gap-4" ref={ref}>
-        <VariableInstances
-          value={state.variables}
-          update={(variables) => setState('variables', variables)}
-        />
         <TextInput
           required
           label="Name"
@@ -202,6 +211,47 @@ const CreateScenario: Component = () => {
         />
 
         <div class="flex flex-col gap-2">
+          <label class="form-label" for="scenario-default-place">
+            Default Place
+          </label>
+          <div class="text-sm text-[var(--text-600)]">
+            The starting location for chats created with this scenario. Select None to leave it
+            unset.
+          </div>
+          <Select
+            fieldName="defaultPlaceId"
+            ref={(element) => {
+              element.id = 'scenario-default-place'
+            }}
+            disabled={places.loading || !!places.error}
+            value={state.defaultPlaceId || ''}
+            items={[
+              { value: '', label: 'None' },
+              ...(state.defaultPlaceId &&
+              !places()?.some((place) => place._id === state.defaultPlaceId)
+                ? [
+                    {
+                      value: state.defaultPlaceId,
+                      label: places.loading ? 'Loading selected place…' : 'Unavailable place',
+                    },
+                  ]
+                : []),
+              ...(places() || [])
+                .slice()
+                .sort((a, b) => a.name.localeCompare(b.name))
+                .map((place) => ({ value: place._id, label: place.name })),
+            ]}
+            onChange={(item) => setState('defaultPlaceId', item.value)}
+          />
+          <Show when={places.error}>
+            <p role="alert">Could not load places: {places.error?.message}</p>
+            <Button schema="secondary" onClick={() => reloadPlaces()}>
+              Retry
+            </Button>
+          </Show>
+        </div>
+
+        <div class="flex flex-col gap-2">
           <label class="form-label">Default Participants</label>
           <div class="text-sm text-[var(--text-600)]">
             Characters automatically added as participants when a chat starts with this scenario.
@@ -241,6 +291,11 @@ const CreateScenario: Component = () => {
           label="Default Memory Books"
           bookIds={(state.memoryBookIds || []).join(',')}
           updateIds={(ids) => setState('memoryBookIds', ids.split(',').filter(Boolean))}
+        />
+
+        <VariableInstances
+          value={state.variables}
+          update={(variables) => setState('variables', variables)}
         />
 
         <EditScenarioEvents

@@ -42,6 +42,8 @@ import { AvatarModal } from './form/AvatarModal'
 import { AlternateGreetingsInput } from './form/AltGreetings'
 import { SpriteModal } from './form/SpriteModal'
 import { AdvancedOptions } from './form/AdvancedOptions'
+import { VariableInstances } from '/web/shared/VariableInstances'
+import { VisitedPlaces } from './form/VisitedPlaces'
 import { AvatarField } from './form/AvatarField'
 import { usePresetContext } from '/web/store/preset-context'
 import { PageSpinner } from '/web/shared/Loading'
@@ -321,7 +323,7 @@ export const CreateCharacterForm: Component<{
   )
 
   const tabs = useTabs(
-    ['Persona', 'Voice', 'Images', 'Advanced'],
+    ['Persona', 'Voice', 'Images', 'Advanced', 'Variables', 'Places'],
     isNaN(+(search.char_tab || '0')) ? 0 : +(search.char_tab || '0')
   )
 
@@ -643,6 +645,25 @@ export const CreateCharacterForm: Component<{
               classList={{ hidden: tabs.current() !== 'Advanced' }}
             >
               <AdvancedOptions editor={editor} />
+            </div>
+
+            <div class="flex flex-col gap-2" classList={{ hidden: tabs.current() !== 'Variables' }}>
+              <Card class="flex flex-col gap-2">
+                <VariableInstances
+                  value={editor.state.variables}
+                  update={(variables) => editor.update('variables', variables)}
+                />
+              </Card>
+            </div>
+
+            <div class="flex flex-col gap-2" classList={{ hidden: tabs.current() !== 'Places' }}>
+              <Card class="flex flex-col gap-2">
+                <VisitedPlaces
+                  characterId={forceNew() ? undefined : props.editId}
+                  chatId={props.temp ? props.chat?._id : undefined}
+                  active={tabs.current() === 'Places'}
+                />
+              </Card>
             </div>
 
             <div

@@ -26,6 +26,7 @@ type CharacterState = {
   hordeStatus?: HordeCheck
   defaultImpersonateId: string
   impersonating?: AppSchema.Character
+  impersonatingChatId?: string
   characters: {
     loaded: number
     list: AppSchema.Character[]
@@ -213,36 +214,38 @@ export const characterStore = createStore<CharacterState>(
     },
 
     async *impersonate({ activeChatId, chatChars }, char?: AppSchema.Character) {
+      const impersonatingChatId = activeChatId
       if (activeChatId) {
         setStoredValue(`${activeChatId}-impersonate`, char?._id || '')
       }
 
       if (!char) {
-        return { impersonating: undefined }
+        return { impersonating: undefined, impersonatingChatId }
       }
 
       const detail = char.persona ? char : chatChars.map[char._id]
       if (detail) {
         log('impersonate success')
-        return { impersonating: detail }
+        return { impersonating: detail, impersonatingChatId }
       }
 
       // Quickly load the shallow result and silently load the character detail
-      yield { impersonating: char }
+      yield { impersonating: char, impersonatingChatId }
 
       const remote = await getCharacterDetail(char._id)
       if (remote) {
         log('impersonate loaded')
-        return { impersonating: remote }
+        return { impersonating: remote, impersonatingChatId }
       }
 
-      return { impersonating: char || undefined }
+      return { impersonating: char || undefined, impersonatingChatId }
     },
 
     async *loadImpersonate(
       { activeChatId, chatChars: { list }, characters: { list: allList }, impersonating: current },
       chatId?: string
     ) {
+      const impersonatingChatId = chatId || activeChatId
       const fallback = storage.localGetItem(IMPERSONATE_KEY) || ''
 
       const idUsed = chatId ? 'chat-id' : activeChatId ? 'active-id' : 'none'
@@ -253,27 +256,27 @@ export const characterStore = createStore<CharacterState>(
           : getStoredValue(`${chatId || activeChatId}-impersonate`, fallback)
 
       if (!id) {
-        yield { impersonating: undefined }
+        yield { impersonating: undefined, impersonatingChatId }
         return
       }
 
       const detail = findOne(id, list)
       if (detail) {
-        yield { impersonating: detail }
+        yield { impersonating: detail, impersonatingChatId }
         log('impersonate pre-loaded')
         return
       }
 
       const shallow = findOne(id, allList)
       if (shallow) {
-        yield { impersonating: shallow }
+        yield { impersonating: shallow, impersonatingChatId }
         const detail = await getCharacterDetail(id)
         log('impersaonte loaded, detail: %s', !!detail)
-        yield { impersonating: detail || shallow }
+        yield { impersonating: detail || shallow, impersonatingChatId }
         return
       }
 
-      yield { impersonating: undefined }
+      yield { impersonating: undefined, impersonatingChatId }
       return
     },
 

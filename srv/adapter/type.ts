@@ -101,6 +101,7 @@ export type GenerateRequestV2 = {
   characters: Record<string, AppSchema.Character>
   impersonate?: AppSchema.Character
   book?: AppSchema.MemoryBook
+  places?: AppSchema.Place[]
   resolvedScenario?: string
   memoryScenario?: string
 

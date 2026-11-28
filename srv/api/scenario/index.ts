@@ -1,8 +1,8 @@
 import { validateVariableInstances } from '/common/chat-variables'
 import { Router } from 'express'
-import { store } from '../../db'
+import { store, db } from '../../db'
 import { loggedIn } from '../auth'
-import { errors, handle } from '../wrap'
+import { errors, handle, StatusError } from '../wrap'
 import { assertValid } from '/common/valid'
 import { AppSchema, NewScenario } from '/common/types'
 
@@ -46,6 +46,7 @@ const validScenario = {
   instructions: 'string?',
   memoryBookIds: ['string?'],
   defaultCharacterIds: ['string?'],
+  defaultPlaceId: 'string?',
   variables: ['any?'],
   entries: [validEntry],
 } as const
@@ -64,6 +65,7 @@ const getScenario = handle(async ({ userId, params }) => {
 
 const createScenario = handle(async ({ body, userId }) => {
   assertScenario(body)
+  await assertDefaultPlace(userId, body.defaultPlaceId)
 
   const newScenario = await store.scenario.createScenario(userId!, body as NewScenario)
 
@@ -73,6 +75,7 @@ const createScenario = handle(async ({ body, userId }) => {
 const updateScenario = handle(async ({ body, userId, params }) => {
   const id = params.id
   assertScenario(body)
+  await assertDefaultPlace(userId, body.defaultPlaceId)
   await store.scenario.updateScenario(userId!, id!, body)
 
   return { success: true }
@@ -92,6 +95,9 @@ router.delete('/:id', loggedIn, removeScenario)
 export default router
 
 function assertScenario(body: any) {
+  if (body?.defaultPlaceId !== undefined && typeof body.defaultPlaceId !== 'string') {
+    throw new StatusError('Default place must be a single place ID or an empty selection', 400)
+  }
   assertValid(validScenario, body)
   if (body.variables) validateVariableInstances(body.variables)
   body.entries = body.entries.map((entry: any) => ({
@@ -116,5 +122,12 @@ function assertTrigger(body: any) {
       return body
     default:
       throw errors.BadRequest
+  }
+}
+
+async function assertDefaultPlace(userId: string, placeId?: string) {
+  if (!placeId) return
+  if (!(await db('place').findOne({ _id: placeId, userId }))) {
+    throw new StatusError('The selected default place is not available', 400)
   }
 }

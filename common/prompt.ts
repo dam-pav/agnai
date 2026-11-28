@@ -1,3 +1,4 @@
+import { getPlaceMemoryBook, placeContext } from './places'
 import { wasCharacterPresent } from './participant-presence'
 import type { GenerateRequestV2, HistoryLine } from '../srv/adapter/type'
 import type { AppSchema, TokenCounter } from './types'
@@ -49,6 +50,7 @@ export type PromptLine = {
 }
 
 export type PromptPlaceholders = {
+  placeContext?: string
   variableContext?: string
   scenario?: string
   greeting?: string
@@ -90,6 +92,7 @@ export type PromptConfig = {
 }
 
 export type PromptOpts = {
+  places?: AppSchema.Place[]
   variableContext?: string
   kind?: GenerateRequestV2['kind']
   chat: AppSchema.Chat
@@ -448,10 +451,18 @@ export async function injectPlaceholders(template: string, inject: InjectOpts) {
     parts.prefill = await parseTemplate(parts.prefill, { ...templateOpts }).then((t) => t.parsed)
   }
 
+  if (parts.placeContext) {
+    templateOpts.parts = {
+      ...templateOpts.parts,
+      props: { ...templateOpts.parts.props, agnai_places_context: parts.placeContext },
+    }
+    template = '<system>{{vars.agnai_places_context}}</system>\n' + template
+  }
+
   if (parts.variableContext) {
     templateOpts.parts = {
-      ...parts,
-      props: { ...parts.props, agnai_variables_context: parts.variableContext },
+      ...templateOpts.parts,
+      props: { ...templateOpts.parts.props, agnai_variables_context: parts.variableContext },
     }
     template = '<system>{{vars.agnai_variables_context}}</system>\n' + template
   }
@@ -521,6 +532,7 @@ type PromptPartsOptions = Pick<
   | 'characters'
   | 'chatEmbeds'
   | 'userEmbeds'
+  | 'places'
   | 'resolvedScenario'
   | 'memoryScenario'
   | 'props'
@@ -610,6 +622,8 @@ export async function buildPromptPlaceholders(
     // replyAs instead of the main character
     // (we always use the main character's scenario, not replyAs)
     parts.scenario = replace(opts.resolvedScenario, char.name)
+    const locationContext = placeContext(chat, opts.places || [])
+    if (locationContext) parts.placeContext = locationContext
 
     const sampleChat =
       replyAs._id === char._id && !!chat.overrides
@@ -640,6 +654,8 @@ export async function buildPromptPlaceholders(
     if (opts.books) books.push(...opts.books)
     if (replyAs.characterBook) books.push(replyAs.characterBook)
     if (opts.book) books.push(opts.book)
+    const visitedPlaces = getPlaceMemoryBook(chat, replyAs._id, opts.places || [])
+    if (visitedPlaces) books.push(visitedPlaces)
 
     parts.memory = await buildMemoryPrompt(
       {

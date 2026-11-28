@@ -1,3 +1,4 @@
+import { getChatPlaces } from './places'
 import {
   variableState,
   variableContext,
@@ -756,6 +757,7 @@ async function getActivePromptOptions(
   const encoder = await getEncoder()
 
   const promptOpts = {
+    places: await getChatPlaces(entities.chat._id),
     variableContext: variableContext(
       entities.chat.variables || [],
       props.variableBefore,
@@ -930,6 +932,7 @@ async function createActiveChatPrompt(opts: GenerateOpts) {
       : undefined
 
   const promptOpts: PromptOpts = {
+    places: await getChatPlaces(entities.chat._id),
     variableContext: variableContext(
       entities.chat.variables || [],
       props.variableBefore,

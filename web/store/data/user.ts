@@ -62,6 +62,9 @@ export async function getInit(caches?: { presets?: any[]; books?: any[]; templat
   }
 
   const init = await localApi.handleGuestInit()
+  if (init.result) {
+    return { ...init, result: { ...init.result, scenarios: init.result.scenario || [] } }
+  }
   return init
 }
 

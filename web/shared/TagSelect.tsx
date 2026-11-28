@@ -11,30 +11,42 @@ export type TagOption = {
   count: number
 }
 
+export type TagFilterModel = {
+  filter: string[]
+  hidden: string[]
+  tags: TagOption[]
+  reset: () => void
+  toggle: (tag: string) => void
+}
+
 const TagSelect: Component<{
+  model?: TagFilterModel
   class?: string
   fieldName?: string
   label?: string
   helperText?: string | JSX.Element
 }> = (props) => {
   const state = tagStore((s) => ({ filter: s.filter, tags: s.tags, hidden: s.hidden }))
+  const model = () => props.model || state
   const [filter, setFilter] = createSignal('')
 
   const [opts, setOpts] = createSignal(false)
 
   const setDefault = () => {
-    tagStore.setDefault()
+    if (props.model) props.model.reset()
+    else tagStore.setDefault()
   }
 
   const toggle = (value: string) => {
-    tagStore.toggle(value)
+    if (props.model) props.model.toggle(value)
+    else tagStore.toggle(value)
   }
 
   const filteredTags = createMemo(() => {
     const search = filter()
     if (!search.trim())
-      return state.tags
-        .slice()
+      return model()
+        .tags.slice()
         .sort((l, r) =>
           l.tag === 'archived'
             ? -1
@@ -44,8 +56,8 @@ const TagSelect: Component<{
         )
 
     const low = search.toLowerCase()
-    const filtered = state.tags
-      .filter((t) => t.tag.toLowerCase().includes(low))
+    const filtered = model()
+      .tags.filter((t) => t.tag.toLowerCase().includes(low))
       .sort((l, r) =>
         l.tag === 'archived'
           ? -1
@@ -79,8 +91,8 @@ const TagSelect: Component<{
           alignLeft
         >
           <span class="ellipsis">
-            <Show when={state.filter.length}>{state.filter.join(', ')}</Show>
-            <Show when={!state.filter.length}>All tags</Show>
+            <Show when={model().filter.length}>{model().filter.join(', ')}</Show>
+            <Show when={!model().filter.length}>All tags</Show>
           </span>
           <span class="absolute right-0">
             <ChevronDown />
@@ -120,18 +132,18 @@ const TagSelect: Component<{
                       onClick={() => toggle(option.tag)}
                     >
                       <div class="ellipsis flex h-3/4 items-center gap-1">
-                        <span classList={{ hidden: !state.filter.includes(option.tag) }}>
+                        <span classList={{ hidden: !model().filter.includes(option.tag) }}>
                           <CheckSquare />
                         </span>
 
-                        <span classList={{ hidden: !state.hidden.includes(option.tag) }}>
+                        <span classList={{ hidden: !model().hidden.includes(option.tag) }}>
                           <XSquare />
                         </span>
                         <span
                           classList={{
                             hidden:
-                              state.hidden.includes(option.tag) ||
-                              state.filter.includes(option.tag),
+                              model().hidden.includes(option.tag) ||
+                              model().filter.includes(option.tag),
                           }}
                         >
                           <Square />

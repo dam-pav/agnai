@@ -76,6 +76,7 @@ export function isConnected() {
 }
 
 export async function createIndexes() {
+  await db('place').createIndex({ userId: 1 }, { name: 'places_userId' })
   await db('chat-member').createIndex({ chatId: 1 }, { name: 'chat-messages_chatId' }) // This index name is a typo, but can't be changed due to already being shipped
   await db('chat-member').createIndex({ userId: 1 }, { name: 'chat-members_userId' })
   await db('profile').createIndex({ userId: 1 }, { name: 'profiles_userId' })

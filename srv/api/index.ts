@@ -1,6 +1,7 @@
 import { Express, Router } from 'express'
 import chat from './chat'
 import character from './character'
+import places from './places'
 import classify from './classify'
 import user from './user'
 import admin from './admin'
@@ -23,6 +24,7 @@ const router = Router()
 router.use('/user', user)
 router.use('/chat', chat)
 router.use('/character', character)
+router.use('/places', places)
 router.use('/classify', classify)
 router.use('/admin', subscriptions)
 router.use('/admin', admin)

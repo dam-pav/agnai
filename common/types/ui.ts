@@ -101,7 +101,13 @@ export type UISettings = {
   mobileSendOnEnter: boolean
   msgOptsInline: { [key in MessageOption]: { outer: boolean; pos: number } }
 
-  viewMode?: 'split' | 'standard' | 'background' | 'background-contain' | 'background-cover'
+  viewMode?:
+    | 'split'
+    | 'standard'
+    | 'background'
+    | 'background-contain'
+    | 'background-cover'
+    | 'background-place'
   viewHeight?: number
 
   chatWidth?: ChatWidth

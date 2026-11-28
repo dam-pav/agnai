@@ -29,6 +29,7 @@ const ScenarioList: Component = () => {
         states: [],
         entries: [],
         defaultCharacterIds: [],
+        defaultPlaceId: '',
       },
       (r) => nav(`/scenario/${r._id}`)
     )

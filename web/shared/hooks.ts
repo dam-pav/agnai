@@ -22,6 +22,7 @@ import { clamp, hydrateTemplate, inline, tryParse } from '/common/util'
 import { debug } from '/common/debug'
 import { getActivePresets } from '../store/data/common'
 import { getAppContext } from '../store/context'
+import { getChatPlaces } from '../store/data/places'
 
 const PANE_BREAKPOINT = 1280
 
@@ -171,6 +172,8 @@ export function isChatPage() {
 export function useCharacterBg(src: 'layout' | 'page') {
   const isMobile = useMobileDetect()
   const isChat = isChatPageMemo()
+  const route = useLocation()
+  const routeChatId = createMemo(() => route.pathname.match(/^\/chat\/([^/]+)/)?.[1])
 
   const state = getStore('user')((s) => ({ ui: s.ui, background: s.background }))
   const cfg = getStore('settings')((s) => ({ anonymize: s.anonymize }))
@@ -179,6 +182,25 @@ export function useCharacterBg(src: 'layout' | 'page') {
     active: s.details[s.lastChatId || 'unknown'],
   }))
   const chars = getStore('character')((s) => ({ chatId: s.activeChatId, chars: s.chatChars }))
+
+  const placeBackgroundKey = createMemo(() => {
+    const active = chat.active?.chat
+    if (
+      src !== 'layout' ||
+      !isChat() ||
+      cfg.anonymize ||
+      state.ui.viewMode !== 'background-place' ||
+      !active?.currentPlaceId ||
+      active._id !== routeChatId()
+    )
+      return false
+    return JSON.stringify([active._id, active.currentPlaceId])
+  })
+  const [placeBackground] = createResource(placeBackgroundKey, async (key) => {
+    const [chatId, placeId] = JSON.parse(key) as [string, string]
+    const places = await getChatPlaces(chatId)
+    return { chatId, placeId, image: places.find((place) => place._id === placeId)?.avatar }
+  })
 
   const bg = createMemo(() => {
     if (src === 'page') return {}
@@ -194,15 +216,32 @@ export function useCharacterBg(src: 'layout' | 'page') {
     }
 
     const isBg = state.ui.viewMode?.startsWith('background')
+    const isPlace = state.ui.viewMode === 'background-place'
+    const isCurrentChat = isChat() && (!isPlace || chat.active?.chat._id === routeChatId())
+    if (isCurrentChat && isPlace && !placeBackground.error) {
+      const place = placeBackground()
+      // Never display the previous location while a different place or chat is loading.
+      if (
+        place?.chatId === chat.active?.chat._id &&
+        place?.placeId === chat.active?.chat.currentPlaceId &&
+        place?.image
+      ) {
+        return {
+          ...base,
+          'background-image': `url(${getAssetUrl(place.image)})`,
+          'background-size': 'cover',
+        }
+      }
+    }
     const char = chars.chars.map[chat.active?.char?._id!]
 
     const chatImage = chat.active?.chat.background
       ? chat.active.chat.background
-      : isBg
+      : isBg && !isPlace
       ? char?.avatar
       : undefined
 
-    if (isChat() && chat.active?.chat.background) {
+    if (isCurrentChat && chat.active?.chat.background) {
       const cfg = chat.active.chat.localSettings || {}
       const size =
         cfg.bgFormat === 'contain'
@@ -218,7 +257,7 @@ export function useCharacterBg(src: 'layout' | 'page') {
         'background-image': `url(${getAssetUrl(chat.active?.chat.background)})`,
         'background-size': size,
       }
-    } else if (isChat() && chatImage) {
+    } else if (isCurrentChat && chatImage) {
       const size =
         state.ui.viewMode === 'background-contain'
           ? 'contain'
@@ -235,7 +274,7 @@ export function useCharacterBg(src: 'layout' | 'page') {
       }
     }
 
-    if (!isBg || !char || char.visualType === 'sprite') {
+    if (!isBg || isPlace || !char || char.visualType === 'sprite') {
       return {
         ...base,
         'background-image': state.background ? `url(${state.background})` : undefined,

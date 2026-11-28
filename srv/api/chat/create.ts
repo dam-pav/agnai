@@ -1,7 +1,7 @@
 import { validateResolvedVariables } from '/common/chat-variables'
 import { assertValid } from '/common/valid'
 import { PERSONA_FORMATS } from '../../../common/adapters'
-import { store } from '../../db'
+import { store, db } from '../../db'
 import { NewMessage } from '../../db/messages'
 import { handle, StatusError } from '../wrap'
 import { optional } from '/common/valid/types'
@@ -26,6 +26,7 @@ export const createChat = handle(async ({ body, user, authed, userId }) => {
     body
   )
 
+  let currentPlaceId: string | undefined
   let memoryId: string | undefined
   let characters: Record<string, boolean> | undefined
   if (body.scenarioId) {
@@ -33,6 +34,10 @@ export const createChat = handle(async ({ body, user, authed, userId }) => {
     if (scenario?.userId !== userId)
       throw new StatusError('You do not have access to this scenario', 403)
     memoryId = scenario.memoryBookIds?.join(',') || undefined
+    if (scenario.defaultPlaceId) {
+      const place = await db('place').findOne({ _id: scenario.defaultPlaceId, userId })
+      currentPlaceId = place?._id
+    }
     const defaultCharacters = await Promise.all(
       (scenario.defaultCharacterIds || [])
         .filter((id) => id !== body.characterId)
@@ -97,6 +102,7 @@ export const createChat = handle(async ({ body, user, authed, userId }) => {
       userId: user?.userId!,
       scenarioIds: body.scenarioId ? [body.scenarioId] : [],
       memoryId,
+      currentPlaceId,
       characters,
     },
     profile!,

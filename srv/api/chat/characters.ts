@@ -1,3 +1,4 @@
+import { recordPlaceVisit } from '../../db/places'
 import { updateCharacterPresence } from '/common/participant-presence'
 import { assertValid } from '/common/valid'
 import { store } from '../../db'
@@ -159,6 +160,7 @@ export const upsertTempCharacter = handle(async ({ body, params, userId }) => {
   const members = await store.chats.getActiveMembers(params.id)
 
   await store.chats.update(params.id, { tempCharacters, characterPresence })
+  if (upserted.favorite !== false && !upserted.deletedAt) await recordPlaceVisit(chat, [id])
 
   sendMany(members.concat(chat.userId), {
     type: 'chat-temp-character',

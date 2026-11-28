@@ -58,6 +58,7 @@ import { extractReasoning } from '/common/reasoning'
 import { usePresetContext } from '/web/store/preset-context'
 import { debug } from '/common/debug'
 import { Pill } from '/web/shared/Card'
+import { CurrentPlace } from './CurrentPlace'
 
 export type SendFunc = (opts: {
   msg: string
@@ -395,6 +396,7 @@ const InputBar: Component<{
             offset={44}
           />
         </Show>
+        <CurrentPlace chat={props.chat} isOwner={isOwner()} />
         <TextInput
           fieldName="chatInput"
           isMultiline
@@ -403,7 +405,7 @@ const InputBar: Component<{
           ref={ref! as any}
           value={text()}
           placeholder={placeholder()}
-          parentClass="flex w-full"
+          parentClass="flex min-w-0 flex-1"
           classList={{ 'blur-md': dragging() }}
           class="input-bar max-h-[120px] min-h-[40px] rounded-r-none !border-0 !outline-0 hover:bg-[var(--bg-800)] active:bg-[var(--bg-800)]"
           onKeyDown={(ev) => {

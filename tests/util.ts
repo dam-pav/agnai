@@ -77,6 +77,8 @@ export async function build(
   messages: AppSchema.ChatMessage[],
   opts: {
     chat?: AppSchema.Chat
+    places?: AppSchema.Place[]
+    variableContext?: string
     char?: AppSchema.Character
     profile?: AppSchema.Profile
     user?: AppSchema.User
@@ -97,6 +99,8 @@ export async function build(
   const result = await createPromptParts(
     {
       char: overChar,
+      places: opts.places,
+      variableContext: opts.variableContext,
       members: [profile],
       user,
       chat: opts.chat || chat,

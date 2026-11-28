@@ -1,3 +1,4 @@
+import { assertValid } from '/common/valid'
 import { validateVariableInstances } from '/common/chat-variables'
 import { v4 } from 'uuid'
 import { AppSchema, NewScenario } from '/common/types'
@@ -35,6 +36,7 @@ export async function getScenario(id: string) {
 export async function createScenario(scenario: NewScenario) {
   try {
     if (scenario.variables) validateVariableInstances(scenario.variables)
+    await validateDefaultPlace(scenario)
   } catch (ex: any) {
     return localApi.error(ex.message)
   }
@@ -58,6 +60,7 @@ export async function createScenario(scenario: NewScenario) {
 export async function updateScenario(scenarioId: string, update: NewScenario) {
   try {
     if (update.variables) validateVariableInstances(update.variables)
+    await validateDefaultPlace(update)
   } catch (ex: any) {
     return localApi.error(ex.message)
   }
@@ -88,4 +91,13 @@ export async function removeScenario(scenarioId: string) {
   await localApi.saveScenarios(scenarios)
 
   return localApi.result({ success: true })
+}
+
+async function validateDefaultPlace(scenario: NewScenario) {
+  assertValid({ defaultPlaceId: 'string?' }, scenario)
+  if (isLoggedIn() || !scenario.defaultPlaceId) return
+  const places = await localApi.loadItem('places')
+  if (!places.some((place) => place._id === scenario.defaultPlaceId)) {
+    throw new Error('The selected default place is not available')
+  }
 }

@@ -1,3 +1,4 @@
+import { getChatPlaces } from './data/places'
 import { updateCharacterPresence } from '/common/participant-presence'
 import {
   createPromptParts,
@@ -367,8 +368,16 @@ export const chatStore = createStore<ChatState>('chat', {
         //   }
         // }
 
+        // Backgrounds and sizing are per-device settings, separate from saved chat metadata.
+        const local = get().details[id]?.chat
         yield {
-          details: updateDetails(id, { chat: res.result }),
+          details: updateDetails(id, {
+            chat: {
+              ...res.result,
+              background: local?.background,
+              localSettings: local?.localSettings,
+            },
+          }),
         }
       }
     },
@@ -586,6 +595,7 @@ export const chatStore = createStore<ChatState>('chat', {
       const prompt = await createPromptParts(
         {
           ...entities,
+          places: await getChatPlaces(entities.chat._id),
           impersonate: entities.impersonating,
           modelFormat: entities.settings.modelFormat,
           lastMessage: entities.lastMessage?.date || '',
@@ -890,3 +900,13 @@ function updateDetails(id: string, update: Partial<ChatDetail>): Record<string, 
 
   return next
 }
+
+subscribe('chat-place-changed', { chatId: 'string', currentPlaceId: 'string' }, (body) => {
+  const { allChats } = chatStore.getState()
+  chatStore.setState({
+    allChats: allChats.map((chat) =>
+      chat._id === body.chatId ? { ...chat, currentPlaceId: body.currentPlaceId } : chat
+    ),
+    details: updateChatDetail(body.chatId, { currentPlaceId: body.currentPlaceId }),
+  })
+})

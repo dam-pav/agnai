@@ -1,3 +1,4 @@
+import { getPlaces, recordPlaceVisit, recordImpersonatedPlaceVisit } from '../../db/places'
 import {
   withVariableSchema,
   variableState,
@@ -79,6 +80,7 @@ const genValidator = {
   impersonate: 'any?',
   parts: {
     variableContext: 'string?',
+    placeContext: 'string?',
     scenario: 'string?',
     persona: 'string',
     greeting: 'string?',
@@ -143,6 +145,7 @@ export const createMessage = handle(async (req) => {
   const members = chat.memberIds.concat(chat.userId)
 
   await ensureBotMembership(chat, members, impersonate)
+  if (impersonate) await recordImpersonatedPlaceVisit(chat, userId, impersonate._id)
 
   const userMsg = await store.msgs.createChatMessage({
     _id: body.messageId || v4(),
@@ -315,6 +318,7 @@ export const generateMessageV2 = handle(async (req, res) => {
         requestId,
         settings: ents.preset,
         book: ents.book,
+        places: ents.places,
         resolvedScenario: ents.resolvedScenario,
         memoryScenario: ents.memoryScenario,
         chatSchema: schema,
@@ -891,6 +895,7 @@ async function getMessageEntities(req: AppRequest<GenRequest>, res: Response) {
       preset: body.settings,
       members: [] as string[],
       book: undefined,
+      places: undefined,
       resolvedScenario: undefined,
       memoryScenario: undefined,
       senderId: body.kind === 'self' ? 'anon' : undefined,
@@ -975,6 +980,9 @@ async function getMessageEntities(req: AppRequest<GenRequest>, res: Response) {
   const chatScenarios = chat.scenarioIds
     ? await store.scenario.getScenariosById(chat.scenarioIds)
     : []
+  await recordPlaceVisit(chat)
+  if (impersonate) await recordImpersonatedPlaceVisit(chat, userId, impersonate._id)
+  const places = await getPlaces(chat.userId)
   const resolvedScenario = resolveScenario(chat, mainCharacter, chatScenarios)
 
   return {
@@ -992,6 +1000,7 @@ async function getMessageEntities(req: AppRequest<GenRequest>, res: Response) {
     members,
     book,
     resolvedScenario,
+    places,
     memoryScenario: resolveMemoryScenario(chat, chatScenarios),
     senderId: body.kind === 'self' ? req.userId : undefined,
     socketIds: version >= 2 ? members.filter((mem) => mem !== req.userId) : members,

@@ -119,6 +119,8 @@ export const ChatUISettings: Component = (props) => {
             <b>Split</b>: Character's avatar appears at the top of the screen
             <br />
             <b>Background</b>: Character's avatar will become the Chat Background
+            <br />
+            <b>Background: Place</b>: The current place's picture will become the Chat Background
           </>
         }
         items={[
@@ -127,6 +129,7 @@ export const ChatUISettings: Component = (props) => {
           { label: 'Background: Auto', value: 'background' },
           { label: 'Background: Cover', value: 'background-cover' },
           { label: 'Background: Contain', value: 'background-contain' },
+          { label: 'Background: Place', value: 'background-place' },
         ]}
         value={state.ui.viewMode || 'standard'}
         onChange={(next) => userStore.saveUI({ viewMode: next.value as any })}

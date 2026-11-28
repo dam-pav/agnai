@@ -21,6 +21,7 @@ export type AllDoc =
   | AppSchema.Chat
   | AppSchema.ChatMessage
   | AppSchema.Character
+  | AppSchema.Place
   | AppSchema.User
   | AppSchema.Profile
   | AppSchema.ChatLock
@@ -275,12 +276,32 @@ export namespace AppSchema {
     kind: 'saga-session'
   }
 
+  export interface Place {
+    _id: string
+    kind: 'place'
+    userId: string
+    name: string
+    description: string
+    /** Keywords that trigger recall after visiting. Legacy places fall back to their name. */
+    keywords?: string[]
+    avatar?: string
+    imagePrompt?: string
+    tags?: string[]
+    folder?: string
+    favorite?: boolean
+    createdAt: string
+    updatedAt: string
+    /** First visit per character, shared across their chats. */
+    visits?: Record<string, string>
+  }
+
   export interface Chat {
     _id: string
     kind: 'chat'
     mode?: 'standard' | 'adventure' | 'companion'
     userId: string
     memoryId?: string
+    currentPlaceId?: string
     userEmbedId?: string
 
     memberIds: string[]
@@ -422,6 +443,7 @@ export namespace AppSchema {
     instructions?: string
     memoryBookIds?: string[]
     defaultCharacterIds?: string[]
+    defaultPlaceId?: string
     variables?: VariableInstance[]
     entries: ScenarioEvent[]
     states: string[]

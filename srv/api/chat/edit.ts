@@ -1,3 +1,5 @@
+import { db } from '../../db/client'
+import { recordPlaceVisit } from '../../db/places'
 import { validateResolvedVariables } from '/common/chat-variables'
 import { resolveChatVariables } from '../../db/variables'
 import { assertValid } from '/common/valid'
@@ -13,6 +15,7 @@ export const updateChat = handle(async ({ params, body, user, userId }) => {
   assertValid(
     {
       name: 'string',
+      currentPlaceId: 'string?',
       mode: ['standard', 'adventure', 'companion'],
       adapter: ['default', ...config.adapters] as const,
       greeting: 'string?',
@@ -51,9 +54,15 @@ export const updateChat = handle(async ({ params, body, user, userId }) => {
     }
   }
 
+  if (body.currentPlaceId) {
+    const place = await db('place').findOne({ _id: body.currentPlaceId, userId })
+    if (!place) throw errors.NotFound
+  }
+
   if (body.variables) validateResolvedVariables(body.variables)
 
   const update: PartialUpdate<AppSchema.Chat> = {
+    currentPlaceId: body.currentPlaceId ?? prev.currentPlaceId,
     variables: body.variables ?? prev.variables,
     variableUpdatesDisabled: body.variableUpdatesDisabled ?? prev.variableUpdatesDisabled,
     name: body.name ?? prev.name,
@@ -90,6 +99,15 @@ export const updateChat = handle(async ({ params, body, user, userId }) => {
   if (body.refreshVariables)
     update.variables = await resolveChatVariables({ ...prev, ...update } as AppSchema.Chat)
   const chat = await store.chats.update(id, update)
+  if (chat) {
+    await recordPlaceVisit(chat)
+    if (body.currentPlaceId !== undefined)
+      sendMany(chat.memberIds.concat(chat.userId), {
+        type: 'chat-place-changed',
+        chatId: id,
+        currentPlaceId: chat.currentPlaceId || '',
+      })
+  }
   return chat
 })
 

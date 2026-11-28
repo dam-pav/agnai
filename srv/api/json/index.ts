@@ -13,6 +13,7 @@ const names = {
   presets: 'presets.json',
   memory: 'books.json',
   scenario: 'scenario.json',
+  places: 'places.json',
   variableClasses: 'variable-classes.json',
   characters: 'characters.json',
   chats: 'chats.json',
@@ -37,6 +38,7 @@ const loadState = handle(async (req) => {
   const config = await getAppConfig()
 
   return {
+    places: (await read(names.places)) || [],
     profile,
     user,
     presets,
@@ -64,6 +66,7 @@ const saveCharacters = handle(async ({ body }) => {
 const saveState = handle(async ({ body }) => {
   if (body.user || body.config) await saveFile(names.user, body.user || body.config)
   if (body.books || body.memory) await saveFile(names.memory, body.books || body.memory)
+  if (body.places) await saveFile(names.places, body.places)
   if (body.scenario) await saveFile(names.scenario, body.scenario)
   if (body.profile) await saveFile(names.profile, body.profile)
   if (body.characters) await saveFile(names.characters, body.characters)

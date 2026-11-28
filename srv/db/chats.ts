@@ -1,3 +1,4 @@
+import { recordPlaceVisit } from './places'
 import { updateCharacterPresence } from '/common/participant-presence'
 import { resolveChatVariables } from './variables'
 import { v4 } from 'uuid'
@@ -75,6 +76,7 @@ export async function create(
     | 'scenario'
     | 'scenarioIds'
     | 'memoryId'
+    | 'currentPlaceId'
     | 'sampleChat'
     | 'userId'
     | 'overrides'
@@ -107,6 +109,7 @@ export async function create(
     overrides: props.overrides,
     scenarioIds: props.scenarioIds,
     memoryId: props.memoryId,
+    currentPlaceId: props.currentPlaceId,
     createdAt: now(),
     updatedAt: now(),
     genPreset: props.genPreset,
@@ -119,6 +122,7 @@ export async function create(
 
   doc.variables = await resolveChatVariables(doc)
   await db('chat').insertOne(doc)
+  await recordPlaceVisit(doc)
 
   if (props.greeting) {
     const { parsed } = await parseTemplate(props.greeting, {
@@ -286,6 +290,7 @@ export async function setChatCharacter(chatId: string, charId: string, state: bo
       },
     }
   )
+  if (state) await recordPlaceVisit(chat, [charId])
   return characterPresence
 }
 

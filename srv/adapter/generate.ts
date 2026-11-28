@@ -395,6 +395,7 @@ export async function createChatStream(
         char: opts.char,
         user: opts.user,
         book: opts.book,
+        places: opts.places,
         resolvedScenario: opts.resolvedScenario || '',
         memoryScenario: opts.memoryScenario,
         props: opts.parts.props,
