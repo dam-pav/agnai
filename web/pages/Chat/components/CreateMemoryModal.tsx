@@ -1,4 +1,4 @@
-import { Component, createEffect, createSignal, on, Show } from 'solid-js'
+import { Component, createEffect, createMemo, createSignal, on, Show } from 'solid-js'
 import { createStore } from 'solid-js/store'
 import { BookPlus } from 'lucide-solid'
 import { AppSchema } from '/common/types'
@@ -9,6 +9,9 @@ import TextInput from '/web/shared/TextInput'
 import { Toggle } from '/web/shared/Toggle'
 import { markdown } from '/web/shared/markdown'
 import { characterStore } from '/web/store'
+import { extractReasoning } from '/common/reasoning'
+import Thinking from '/web/shared/Thinking'
+import Purify from 'dompurify'
 
 export const CreateMemoryModal: Component<{
   show: boolean
@@ -17,13 +20,13 @@ export const CreateMemoryModal: Component<{
   memory: string
   keywords: string[]
   defaultFocus?: string
-  generate: (focus: string, keepThinking: boolean, suggestKeywords: boolean) => void
+  generate: (focus: string, suggestKeywords: boolean) => void
   close: () => void
 }> = (props) => {
   const [saving, setSaving] = createSignal(false)
   const [focus, setFocus] = createSignal('')
-  const [keepThinking, setKeepThinking] = createSignal(false)
   const [suggestKeywords, setSuggestKeywords] = createSignal(true)
+  const response = createMemo(() => extractReasoning(props.memory))
   const [entry, setEntry] = createStore<AppSchema.MemoryEntry>({
     ...emptyEntry(),
     name: 'Chat Memory',
@@ -36,12 +39,11 @@ export const CreateMemoryModal: Component<{
       (show) => {
         if (!show) return
         setFocus(props.defaultFocus || '')
-        setKeepThinking(false)
         setSuggestKeywords(props.keywords.length === 0)
         setEntry({
           ...emptyEntry(),
           name: 'Chat Memory',
-          entry: props.memory,
+          entry: response().content,
           keywords: props.keywords.slice(),
         })
       }
@@ -51,7 +53,7 @@ export const CreateMemoryModal: Component<{
   createEffect(
     on(
       () => props.memory,
-      (memory) => setEntry('entry', memory)
+      (memory) => setEntry('entry', extractReasoning(memory).content)
     )
   )
 
@@ -70,7 +72,8 @@ export const CreateMemoryModal: Component<{
 
   const save = async () => {
     const character = props.character
-    if (!character || !entry.entry.trim() || !entry.name.trim()) return
+    const memory = extractReasoning(entry.entry).content.trim()
+    if (!character || !memory || !entry.name.trim()) return
 
     setSaving(true)
     const characterState = characterStore.getState()
@@ -86,7 +89,7 @@ export const CreateMemoryModal: Component<{
     const memoryEntry = {
       ...entry,
       name: entry.name.trim(),
-      entry: entry.entry.trim(),
+      entry: memory,
       keywords: entry.keywords.map((keyword) => keyword.trim()).filter(Boolean),
     }
 
@@ -115,51 +118,36 @@ export const CreateMemoryModal: Component<{
       maxWidth="half"
       maxHeight
       footer={
-        <>
-          <div class="mr-auto">
-            <Button
-              onClick={() => props.generate(focus(), keepThinking(), suggestKeywords())}
-              disabled={actionsDisabled()}
-            >
-              Generate
-            </Button>
-          </div>
+        <div class="mr-auto flex gap-2">
           <Button schema="secondary" onClick={props.close} disabled={saving()}>
             Cancel
           </Button>
-          <Button onClick={save} disabled={actionsDisabled() || !entry.entry.trim()}>
+          <Button
+            onClick={save}
+            disabled={actionsDisabled() || !extractReasoning(entry.entry).content.trim()}
+          >
             {saving() ? 'Saving...' : 'Add Memory'}
           </Button>
-        </>
+        </div>
       }
     >
-      <div class="flex h-full min-h-0 flex-col gap-3">
-        <div class="flex items-center gap-3">
-          <TextInput
-            label="Entry Name"
-            value={entry.name}
-            required
-            onChange={(event) => setEntry('name', event.currentTarget.value)}
-          />
+      <div class="flex min-h-full flex-col gap-3">
+        <TextInput
+          label="Entry Name"
+          value={entry.name}
+          required
+          onChange={(event) => setEntry('name', event.currentTarget.value)}
+        />
+        <div class="flex shrink-0 items-center gap-3">
+          <label for="create-memory-suggest-keywords" class="cursor-pointer">
+            Suggest Keywords
+          </label>
           <Toggle
-            fieldName="create-memory-enabled"
-            label="Enabled"
-            value={entry.enabled}
-            onChange={(enabled) => setEntry('enabled', enabled)}
+            fieldName="create-memory-suggest-keywords"
+            value={suggestKeywords()}
+            onChange={setSuggestKeywords}
           />
         </div>
-        <Toggle
-          fieldName="create-memory-keep-thinking"
-          label="Include Reasoning in the Memory Response"
-          value={keepThinking()}
-          onChange={setKeepThinking}
-        />
-        <Toggle
-          fieldName="create-memory-suggest-keywords"
-          label="Suggest Keywords"
-          value={suggestKeywords()}
-          onChange={setSuggestKeywords}
-        />
         <TextInput
           prelabel="Keywords"
           placeholder="Comma separated words. E.g.: place, person, event"
@@ -186,33 +174,52 @@ export const CreateMemoryModal: Component<{
           value={focus()}
           onChange={(event) => setFocus(event.currentTarget.value)}
         />
-        <Show
-          when={!props.loading}
-          fallback={
-            <div class="flex min-h-[160px] flex-1 flex-col">
-              <div class="pb-1">Memory</div>
+        <div>
+          <Button
+            onClick={() => props.generate(focus(), suggestKeywords())}
+            disabled={actionsDisabled()}
+          >
+            Generate
+          </Button>
+        </div>
+        <div class="flex shrink-0 grow flex-col">
+          <div class="pb-1">Memory</div>
+          <Thinking text={response().thoughts.join('\n\n')} />
+          <Show
+            when={!props.loading}
+            fallback={
               <div
-                class="form-field text-900 rendered-markdown h-full min-h-[160px] flex-1 overflow-auto rounded-md border border-[var(--bg-600)] px-4 py-2"
-                innerHTML={markdown.makeHtml(entry.entry || 'Compiling memory...')}
+                class="form-field text-900 rendered-markdown min-h-[160px] flex-1 overflow-auto rounded-md border border-[var(--bg-600)] px-4 py-2"
+                innerHTML={Purify.sanitize(markdown.makeHtml(entry.entry || 'Compiling memory...'))}
               />
-            </div>
-          }
-        >
-          <TextInput
-            isMultiline
-            label="Memory"
-            value={entry.entry}
-            placeholder="Memory entry"
-            parentClass="flex min-h-[160px] flex-1 flex-col"
-            class="h-full min-h-[160px] flex-1"
-            required
-            resizable
-            onChange={(event) => setEntry('entry', event.currentTarget.value)}
-          />
-        </Show>
+            }
+          >
+            <TextInput
+              isMultiline
+              textarea={{ 'aria-label': 'Memory' }}
+              value={entry.entry}
+              placeholder="Memory entry"
+              parentClass="flex min-h-[160px] shrink-0 grow flex-col"
+              class="min-h-[160px] flex-1"
+              required
+              resizable
+              onChange={(event) => setEntry('entry', event.currentTarget.value)}
+            />
+          </Show>
+        </div>
         <Show when={props.loading}>
           <div class="text-600 text-sm">Compiling the conversation from this perspective…</div>
         </Show>
+        <div class="flex shrink-0 items-center gap-3">
+          <label for="create-memory-enabled" class="cursor-pointer">
+            Add Memory as Enabled
+          </label>
+          <Toggle
+            fieldName="create-memory-enabled"
+            value={entry.enabled}
+            onChange={(enabled) => setEntry('enabled', enabled)}
+          />
+        </div>
       </div>
     </Modal>
   )

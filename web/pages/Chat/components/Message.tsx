@@ -78,6 +78,8 @@ import { toastStore } from '/web/store/toasts'
 import { CreateMemoryModal } from './CreateMemoryModal'
 import { botGen } from '/web/store/data/bot-generate'
 import { defaultCreateMemoryPrompt, renderCreateMemoryPrompt } from '/common/memory-prompt'
+import { joinThoughtTokens } from '/common/requests/util'
+import Thinking from '/web/shared/Thinking'
 
 type MessageProps = {
   messageId: string
@@ -611,15 +613,7 @@ const Message: Component<MessageProps> = (props) => {
                   >
                     <div class="text-500 text-sm italic">Thinking...</div>
                   </Show>
-                  <Show
-                    when={
-                      ctx.ui.expandReasoning
-                        ? true
-                        : !content().generating || content().message.length > 0
-                    }
-                  >
-                    <Reasoning expanded={ctx.ui.expandReasoning} thoughts={content().thoughts} />
-                  </Show>
+                  <Reasoning thoughts={content().thoughts} />
                   <Show
                     when={(content().generating || props.last) && +ctx.ui.textSpeed! > 0}
                     fallback={
@@ -787,7 +781,7 @@ const MessageOptions: Component<{
     return character?.userId === props.ctx.user?._id ? character : undefined
   })
 
-  const generateMemory = async (focus = '', keepThinking = false, suggestKeywords = true) => {
+  const generateMemory = async (focus = '', suggestKeywords = true) => {
     const character = memoryCharacter()
     if (!character) return
 
@@ -806,19 +800,20 @@ const MessageOptions: Component<{
       let streamedContent = ''
       let finalized = false
       const showStream = () => {
-        const separator = streamedThoughts && streamedContent ? '\n\n' : ''
-        setMemoryText(streamedThoughts + separator + streamedContent)
+        const { content, thoughts } = extractReasoning(
+          { tokens: streamedContent, thoughts: streamedThoughts },
+          { tags: props.preset?.memory?.reasoning || props.preset?.current.reasoning }
+        )
+        setMemoryText(joinThoughtTokens(content, thoughts.join('\n\n')))
       }
       const finalizeMemory = (response: string) => {
         generated = response
         finalized = true
-        const content = keepThinking
-          ? response
-          : extractReasoning(response, {
-              tags: props.preset?.memory?.reasoning || props.preset?.current.reasoning,
-            }).content
+        const { content, thoughts } = extractReasoning(response, {
+          tags: props.preset?.memory?.reasoning || props.preset?.current.reasoning,
+        })
         const parsed = parseGeneratedMemory(content)
-        setMemoryText(parsed.memory)
+        setMemoryText(joinThoughtTokens(parsed.memory, thoughts.join('\n\n')))
         if (suggestKeywords) setMemoryKeywords(parsed.keywords)
       }
       const result = await botGen.streamResponse({
@@ -844,7 +839,7 @@ const MessageOptions: Component<{
         },
       })
       if (result.error) throw new Error(result.error)
-      if (!finalized) finalizeMemory(generated)
+      if (!finalized) finalizeMemory(joinThoughtTokens(generated, streamedThoughts))
     } catch (error: any) {
       toastStore.error(`Could not create memory: ${error.message || error}`)
     } finally {
@@ -1462,14 +1457,16 @@ function getMessageContent(
     }
   }
 
-  const { thoughts, content } = extractReasoning(msg.msg, {
-    tags: preset?.reasoning,
-    display: ctx.ui.displayReasoning,
-  })
+  const { thoughts, content } = extractReasoning(
+    props.last && props.swipe ? props.swipe : msg.msg,
+    {
+      tags: preset?.reasoning,
+      display: ctx.ui.displayReasoning,
+    }
+  )
 
   let message = content
 
-  if (props.last && props.swipe) message = props.swipe
   message = cleanResponse(message)
   if (msg.event && !props.showHiddenEvents) {
     message = message.replace(/\(OOC:.+\)/, '')
@@ -1547,32 +1544,10 @@ function getJsonUpdate(ctx: ChatContext, def: AppSchema.Character['json'], json:
   }
 }
 
-const Reasoning: Component<{ thoughts: string[]; expanded?: boolean }> = (props) => {
+const Reasoning: Component<{ thoughts: string[] }> = (props) => {
   return (
     <Show when={props.thoughts.length}>
-      <Thought expanded={props.expanded} text={props.thoughts.join('\n\n')} />
-    </Show>
-  )
-}
-
-const Thought: Component<{ expanded?: boolean; text: string }> = (props) => {
-  const [open, setOpen] = createSignal(props.expanded ?? false)
-
-  const html = createMemo(() => markdown.makeHtml(props.text))
-
-  return (
-    <Show when={!!props.text.trim()}>
-      <div class="flex flex-col gap-1">
-        <div class="text-500 cursor-pointer text-sm" onClick={() => setOpen(!open())}>
-          Thought{' '}
-          <Show when={open()} fallback={'+'}>
-            -
-          </Show>
-        </div>
-        <Show when={open()}>
-          <div class="text-600" innerHTML={html()}></div>
-        </Show>
-      </div>
+      <Thinking text={props.thoughts.join('\n\n')} />
     </Show>
   )
 }

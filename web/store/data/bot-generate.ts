@@ -57,6 +57,8 @@ import {
 } from '/common/guidance/json-schema'
 import { getJsonSchema } from '/web/shared/util'
 import { ResponseSchema } from '/common/types/library'
+import { extractReasoning } from '/common/reasoning'
+import { joinThoughtTokens } from '/common/requests/util'
 
 iconv.enableStreamingAPI(require('stream'))
 
@@ -372,7 +374,8 @@ async function handleStreamTick(
       if (meta.wait === 0) meta.wait = round((Date.now() - meta.start) / 1000)
       const trimmed = sanitize(prefix + tick.response)
       if (req.request.settings?.streamResponse) {
-        const hydrated = input.jsonCall ? req.schema?.hydrator?.(trimmed) : undefined
+        const parsed = extractReasoning(trimmed, { tags: req.request.settings?.reasoning })
+        const hydrated = input.jsonCall ? req.schema?.hydrator?.(parsed.content) : undefined
 
         if (hydrated) {
           tick.json = hydrated
@@ -383,7 +386,9 @@ async function handleStreamTick(
         localEmit({
           type: 'message-partial',
           chatId: active.chat._id,
-          partial: tick.json?.response || trimmed,
+          partial: tick.json
+            ? joinThoughtTokens(tick.json.response, parsed.thoughts.join('\n\n'))
+            : trimmed,
           json: tick.json,
           partialId: req.request.requestId,
         })
@@ -409,7 +414,8 @@ async function handleStreamTick(
       if (opts.signal.signal.aborted && req.entities.chat.variables?.length) return
       opts.state = 'done'
       const trimmed = sanitize(prefix + tick.response)
-      let hydrated = input.jsonCall ? req.schema?.hydrator?.(trimmed) : undefined
+      const parsed = extractReasoning(trimmed, { tags: req.request.settings?.reasoning })
+      let hydrated = input.jsonCall ? req.schema?.hydrator?.(parsed.content) : undefined
       if (hydrated && req.request.continuing && req.schema)
         hydrated = continueJsonDialogue(
           hydrated,
@@ -444,7 +450,10 @@ async function handleStreamTick(
         opts,
         req,
         response: tick.json
-          ? getJsonDialogue(tick.json, req.schema?.entities || { char: req.props.replyAs })
+          ? joinThoughtTokens(
+              getJsonDialogue(tick.json, req.schema?.entities || { char: req.props.replyAs }),
+              parsed.thoughts.join('\n\n')
+            )
           : trimmed,
         meta: input.meta,
         json: tick.json,

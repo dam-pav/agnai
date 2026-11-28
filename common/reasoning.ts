@@ -11,8 +11,8 @@ export function extractReasoning(
     open: '<think>',
     close: '</think>',
   }
-  const open = opts?.tags?.start || defaults.open
-  const close = opts?.tags?.end || defaults.close
+  let open = opts?.tags?.start || defaults.open
+  let close = opts?.tags?.end || defaults.close
 
   if (message && typeof message !== 'string') {
     if (message.thoughts) content = `${open}${message.thoughts}${close}${message.tokens || ''}`
@@ -22,6 +22,12 @@ export function extractReasoning(
   }
 
   if (!open || !close) return { thoughts: [], content }
+
+  // Providers may return standard tags even when a preset specifies custom tags.
+  if (!content.includes(open) && !content.includes(close)) {
+    open = defaults.open
+    close = defaults.close
+  }
 
   const len = {
     open: open.length,
@@ -42,16 +48,9 @@ export function extractReasoning(
     return { content, thoughts: [] }
   }
 
-  if (init.start === 0 && init.end === -1) {
-    return { content, thoughts }
-  }
-
   while (true) {
-    let start = content.indexOf(open)
-    let end = content.indexOf(close)
-
-    if (open !== defaults.open) start = content.indexOf(defaults.open)
-    if (close !== defaults.close) end = content.indexOf(defaults.close)
+    const start = content.indexOf(open)
+    const end = content.indexOf(close)
 
     // Both present, but end comes before start
     if (start > -1 && end > -1 && start > end) {

@@ -794,8 +794,13 @@ export async function getLinesForPrompt(
       opts.impersonate
     )
 
-    msg.msg = removeReasoning(msg.msg, settings?.reasoning)
-    const filled = fillPlaceholders({ msg, author: author.name, char, user: sender }).trim()
+    const promptMsg = { ...msg, msg: removeReasoning(msg.msg, settings?.reasoning) }
+    const filled = fillPlaceholders({
+      msg: promptMsg,
+      author: author.name,
+      char,
+      user: sender,
+    }).trim()
 
     return { _id: msg._id, msg: filled, role: author.role, json: msg.json?.values || {} }
   }

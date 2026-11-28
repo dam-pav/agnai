@@ -10,6 +10,14 @@ const { chat, replyAs, main } = entities
 describe('Prompt building', async () => {
   before(reset)
 
+  it('excludes thinking from prompt history without changing the saved response', async () => {
+    const message = botMsg('<think>Private plan</think>Visible answer')
+    const actual = await build([message, toMsg('Next question')])
+    expect(message.msg).to.equal('<think>Private plan</think>Visible answer')
+    expect(actual.template.parsed).to.include('Visible answer')
+    expect(actual.template.parsed).not.to.include('Private plan')
+  })
+
   it('will build a basic prompt', async () => {
     const actual = await build([botMsg('FIRST'), toMsg('SECOND')])
     expect(actual.template.parsed).toMatchSnapshot()

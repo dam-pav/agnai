@@ -43,13 +43,6 @@ export const ChatUISettings: Component = (props) => {
         value={state.ui.trimSentences ?? false}
         onChange={(next) => userStore.saveUI({ trimSentences: next })}
       />
-      <Toggle
-        label="Expand Reasoning by Default"
-        helperText="Reasoning thoughts are collapsed by default. Enable this to expand them by default."
-        fieldName="expandReasoning"
-        value={state.ui.expandReasoning ?? false}
-        onChange={(next) => userStore.saveUI({ expandReasoning: next })}
-      />
       <Select
         items={[
           { value: '', label: 'Default (All)' },
