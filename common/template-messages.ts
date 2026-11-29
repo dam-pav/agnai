@@ -63,7 +63,12 @@ export async function toChatMessages(req: GenerateRequestV2, counter: TokenCount
   if (req.systemPrompt) {
     messages.push({
       role: 'system',
-      content: [req.systemPrompt, req.parts.compactionContext, req.parts.variableContext]
+      content: [
+        req.systemPrompt,
+        req.parts.presenceContext,
+        req.parts.compactionContext,
+        req.parts.variableContext,
+      ]
         .filter(Boolean)
         .join('\n\n'),
     })

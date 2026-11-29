@@ -144,6 +144,29 @@ describe('Chat context compaction', () => {
     expect(compactChatContext(removed, messages, main._id).summary).to.equal('Other participant')
   })
 
+  it('ignores saved context from before arrival and enforces the knowledge boundary', async () => {
+    const { messages, compactedChat } = fixture()
+    const dated = messages.map((msg, index) => ({
+      ...msg,
+      createdAt: `2026-01-01T00:00:0${index}.000Z`,
+    }))
+    const lateChat = {
+      ...compactedChat,
+      createdAt: dated[0].createdAt,
+      characterPresence: { [replyAs._id]: [{ joinedAt: dated[2].createdAt }] },
+    }
+    const result = await build(dated, { chat: lateChat })
+    expect(result.template.parsed).not.to.include('Alice promised')
+    expect(result.template.parsed).not.to.include('Earlier history to replace')
+    expect(result.template.parsed).to.include('New question')
+    expect(result.template.parsed).to.include('joined this conversation after it began')
+
+    lateChat.contextCompactions[replyAs._id].messageId = dated[2]._id
+    const compacted = await build(dated, { chat: lateChat })
+    expect(compacted.template.parsed).to.include('Alice promised')
+    expect(compacted.template.parsed).to.include('joined this conversation after it began')
+  })
+
   it('instructs generation to merge prior continuity without keyword output', () => {
     const prompt = renderCreateMemoryPrompt(defaultContextCompactionPrompt, {
       character: 'Alice',

@@ -25,7 +25,11 @@ export function updateCharacterPresence(
 
 export function wasCharacterPresent(chat: AppSchema.Chat, characterId: string, at: string) {
   const visits = chat.characterPresence?.[characterId]
-  // Attendance before this feature cannot be reconstructed for legacy chats.
-  if (!visits) return true
+  // Temporary characters have a reliable arrival time even in legacy chats.
+  // Ordinary character creation dates do not tell us when they joined this chat.
+  if (!visits) {
+    const createdAt = chat.tempCharacters?.[characterId]?.createdAt
+    return !createdAt || at >= createdAt
+  }
   return visits.some((visit) => at >= visit.joinedAt && (!visit.leftAt || at < visit.leftAt))
 }

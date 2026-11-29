@@ -84,9 +84,26 @@ describe('Participant presence', () => {
     const prompt = await build(messages, { chat, char: main, replyAs: guest })
     expect(prompt.lines.map((line) => line._id)).to.deep.equal(['15', '35'])
     expect(prompt.parts.greeting).to.equal('')
+    expect(prompt.template.parsed).to.include('Visitor joined this conversation after it began')
+    expect(prompt.template.parsed).to.include('do not invent shared memories or prior encounters')
     const host = await build(messages, { chat, char: main, replyAs: main })
     expect(host.lines).to.have.length(4)
     expect(host.parts.greeting).to.equal('Original private greeting')
+  })
+
+  it('uses a legacy temporary participant’s creation time when attendance is missing', async () => {
+    const { chat } = attendance()
+    const temp = toChar('Legacy visitor', { createdAt: at(10), favorite: true })
+    chat.tempCharacters = { [temp._id]: temp }
+    const messages = [5, 15].map((second) =>
+      toBotMsg(main, `Event at ${second}`, { _id: String(second), createdAt: at(second) })
+    )
+    const prompt = await build(messages, { chat, char: main, replyAs: temp })
+    expect(prompt.lines.map((line) => line._id)).to.deep.equal(['15'])
+    expect(prompt.parts.greeting).to.equal('')
+    expect(prompt.template.parsed).to.include('joined this conversation after it began')
+    expect(wasCharacterPresent(chat, temp._id, at(10))).to.equal(true)
+    expect(wasCharacterPresent(chat, guest._id, at(5))).to.equal(true)
   })
 
   it('records temporary participant activation, removal and return', () => {

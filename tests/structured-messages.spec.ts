@@ -47,6 +47,17 @@ function request(structured = true): GenerateRequestV2 {
 }
 
 describe('Structured chat messages', () => {
+  it('preserves participant knowledge boundaries with an explicit system prompt', async () => {
+    const req = request()
+    req.systemPrompt = 'Custom roleplay instructions'
+    req.parts.presenceContext = 'Visitor joined later; preserve their knowledge limits.'
+    req.parts.compactionContext = 'Continuity summary: Visitor arrived at the gate.'
+    const { messages } = await toChatMessages(req, async (text) => text.length)
+    expect(messages[0].role).to.equal('system')
+    expect(messages[0].content).to.include(req.parts.presenceContext)
+    expect(messages[0].content).to.include(req.parts.compactionContext)
+  })
+
   it('separates injected context blocks from each other and the roleplay instructions', async () => {
     const req = request()
     req.parts.variableContext = '[Chat variables]\nHunger modifier → -1'

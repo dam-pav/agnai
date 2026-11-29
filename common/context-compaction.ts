@@ -1,4 +1,5 @@
 import type { AppSchema } from './types'
+import { wasCharacterPresent } from './participant-presence'
 
 /** Accept the original single-entry format as well as saved context history. */
 export function getContextCompactions(chat: AppSchema.Chat, characterId: string) {
@@ -44,7 +45,9 @@ export function compactChatContext(
   )
   for (let cutoff = messages.length - 1; cutoff >= 0; cutoff--) {
     const entry = entries.get(messages[cutoff]._id)
-    if (entry) return { messages: messages.slice(cutoff + 1), summary: entry.summary.trim(), entry }
+    if (entry && wasCharacterPresent(chat, characterId, messages[cutoff].createdAt)) {
+      return { messages: messages.slice(cutoff + 1), summary: entry.summary.trim(), entry }
+    }
   }
   return { messages, summary: '', entry: undefined }
 }

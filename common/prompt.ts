@@ -51,6 +51,7 @@ export type PromptLine = {
 }
 
 export type PromptPlaceholders = {
+  presenceContext?: string
   compactionContext?: string
   placeContext?: string
   variableContext?: string
@@ -461,6 +462,14 @@ export async function injectPlaceholders(template: string, inject: InjectOpts) {
 
   // Keep separators inside the system blocks: chat conversion joins their contents,
   // so whitespace between closing/opening tags does not separate these sections.
+  if (parts.presenceContext) {
+    templateOpts.parts = {
+      ...templateOpts.parts,
+      props: { ...templateOpts.parts.props, agnai_presence_context: parts.presenceContext },
+    }
+    template = '<system>{{vars.agnai_presence_context}}\n\n</system>\n' + template
+  }
+
   if (parts.compactionContext) {
     templateOpts.parts = {
       ...templateOpts.parts,
@@ -661,6 +670,7 @@ export async function buildPromptPlaceholders(
       .map((text) => replace(text))
 
     if (!wasCharacterPresent(chat, replyAs._id, chat.createdAt)) {
+      parts.presenceContext = `${replyAs.name} joined this conversation after it began. Earlier exchanges and events during their absence are outside their knowledge unless someone tells them about those events in the visible conversation. Shared scenario descriptions and other characters' private thoughts are background for the storyteller, not memories or knowledge belonging to ${replyAs.name}. Preserve this knowledge boundary when replying or summarizing; do not invent shared memories or prior encounters.`
       parts.greeting = ''
     } else if (chat.greeting) {
       parts.greeting = replace(chat.greeting)
