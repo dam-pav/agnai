@@ -214,6 +214,23 @@ export function resolveVariables(
   check(result.length <= 100, 'at most 100 variables may be active')
   return result
 }
+/** Adopt new attachments when a participant joins, retaining the chat's saved definitions. */
+export function adoptParticipantVariables(
+  previous: ResolvedVariable[] = [],
+  participant: { _id: string; name: string; kind: 'character'; variables?: VariableInstance[] },
+  classes: VariableClass[]
+): ResolvedVariable[] {
+  const adopted = new Set(previous.map((def) => def.id))
+  const variables = (participant.variables || []).filter(
+    (instance) => !adopted.has(`character:${participant._id}:${instance.id}`)
+  )
+  const result = previous.concat(
+    resolveVariables([{ ...participant, variables }], classes, participant.name)
+  )
+  check(result.length <= 100, 'at most 100 variables may be active')
+  return result
+}
+
 /** Character variables are private to their owner; scenario variables are shared. */
 export function participantVariables(
   defs: ResolvedVariable[],

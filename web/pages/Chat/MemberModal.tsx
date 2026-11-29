@@ -15,7 +15,14 @@ import { AppSchema } from '../../../common/types/schema'
 import AvatarIcon, { CharacterAvatar } from '../../shared/AvatarIcon'
 import Button from '../../shared/Button'
 import { ConfirmModal } from '../../shared/Modal'
-import { characterStore, chatStore, responseStore, toastStore, userStore } from '../../store'
+import {
+  characterStore,
+  chatStore,
+  pageStore,
+  responseStore,
+  toastStore,
+  userStore,
+} from '../../store'
 import TextInput from '../../shared/TextInput'
 import { v4 } from 'uuid'
 import { isLoggedIn } from '/web/store/api'
@@ -171,8 +178,14 @@ const ParticipantsList: Component<{
   }
 
   const removeChar = (charId: string) => {
-    if (!state.active?.chat) return
-    chatStore.removeCharacter(state.active.chat._id, charId)
+    const chatId = state.active?.chat._id
+    const char = lists().chars.find((char) => char._id === charId)
+    if (!chatId || !char) return
+    pageStore.openConfirm({
+      title: 'Remove Character',
+      message: <span>Remove "{char.name}" from this chat?</span>,
+      onConfirm: () => chatStore.removeCharacter(chatId, charId),
+    })
   }
 
   return (
@@ -408,10 +421,22 @@ const CharacterParticipant: Component<{
   }
 
   const deleteTempChar = () => {
-    if (!props.chat) return
-    chatStore.upsertTempCharacter(props.chat._id, {
-      ...props.char,
-      deletedAt: new Date().toISOString(),
+    const chatId = props.chat?._id
+    const char = props.char
+    if (!chatId) return
+    pageStore.openConfirm({
+      title: 'Delete Temporary Character',
+      message: (
+        <span>
+          Delete "{char.name}" from this chat? You can restore this character from Deleted Temporary
+          Characters.
+        </span>
+      ),
+      onConfirm: () =>
+        chatStore.upsertTempCharacter(chatId, {
+          ...char,
+          deletedAt: new Date().toISOString(),
+        }),
     })
   }
 
@@ -468,7 +493,11 @@ const CharacterParticipant: Component<{
             </Button>
           </Show>
           <Show when={props.canRemove}>
-            <Button schema="clear" onClick={() => props.remove(props.char._id)}>
+            <Button
+              schema="clear"
+              ariaLabel={`Remove character ${props.char.name}`}
+              onClick={() => props.remove(props.char._id)}
+            >
               <Trash size={16} />
             </Button>
           </Show>
@@ -492,7 +521,12 @@ const CharacterParticipant: Component<{
           </Button>
 
           <Show when={!props.char.deletedAt}>
-            <Button schema="clear" class="px-2" onClick={() => deleteTempChar()}>
+            <Button
+              schema="clear"
+              class="px-2"
+              ariaLabel={`Delete temporary character ${props.char.name}`}
+              onClick={deleteTempChar}
+            >
               <Trash size={16} />
             </Button>
           </Show>

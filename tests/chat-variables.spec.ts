@@ -9,7 +9,9 @@ import {
   validateVariableDefinition,
   validateVariableInstances,
   resolveVariables,
+  adoptParticipantVariables,
   participantVariables,
+  variableFields,
   variableContext,
   variableState,
   modifierField,
@@ -59,6 +61,37 @@ const selections = (def: ResolvedVariable, warm: unknown = false, cool: unknown 
 })
 
 describe('Chat variables', () => {
+  it('activates a joining participant’s variables at their starting values', () => {
+    const participant = { ...owner, _id: 'bob', name: 'Bob' }
+    const adopted = adoptParticipantVariables(defs(), participant, [cls])
+    const scoped = participantVariables(adopted, 'bob')
+    expect(scoped).to.have.length(1)
+    expect(scoped[0].ownerName).to.equal('Bob')
+    expect(variableState(scoped, [])).to.deep.equal({ [scoped[0].id]: instance.initial })
+    expect(variableFields(scoped)).to.have.length(cls.modifiers.length)
+  })
+
+  it('preserves saved definitions and branch values when a participant rejoins', () => {
+    const saved = defs()
+    const changed = { ...owner, variables: [{ ...instance, initial: 20 }] }
+    const adopted = adoptParticipantVariables(saved, changed, [{ ...cls, revision: 2 }])
+    expect(adopted).to.deep.equal(saved)
+    const messages: VariableMessage[] = [
+      {
+        _id: 'change',
+        json: {
+          variables: {
+            values: { [saved[0].id]: 2 },
+            changes: [
+              { variableId: saved[0].id, modifierIds: ['warm'], delta: 2, before: 0, after: 2 },
+            ],
+          },
+        },
+      },
+    ]
+    expect(variableState(adopted, messages)).to.deep.equal({ [saved[0].id]: 2 })
+  })
+
   it('resolves inherited definitions and independent empty overrides without mutating the class', () => {
     const inherited = defs()[0]
     expect(inherited.initial).to.equal(0)

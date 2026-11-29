@@ -1,7 +1,11 @@
 import { recordLocalPlaceVisit } from './places'
 import { localEmit } from '../socket'
 import { updateCharacterPresence } from '/common/participant-presence'
-import { resolveVariables, validateResolvedVariables } from '/common/chat-variables'
+import {
+  adoptParticipantVariables,
+  resolveVariables,
+  validateResolvedVariables,
+} from '/common/chat-variables'
 import type { ImportChat, NewChat } from '../chat'
 import { v4 } from 'uuid'
 import { AppSchema } from '../../../common/types/schema'
@@ -417,6 +421,7 @@ export async function addCharacter(chatId: string, charId: string) {
 
   const next: AppSchema.Chat = {
     ...chat,
+    variables: adoptParticipantVariables(chat.variables, char, await loadItem('variableClasses')),
     characterPresence: updateCharacterPresence(chat, charId, true, new Date().toISOString()),
     characters: { ...chat.characters, [charId]: true },
   }
@@ -428,6 +433,7 @@ export async function addCharacter(chatId: string, charId: string) {
     chatId,
     character: char,
     characterPresence: next.characterPresence,
+    variables: next.variables,
   })
   return localApi.result({ success: true, char, characterPresence: next.characterPresence })
 }

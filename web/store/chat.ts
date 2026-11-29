@@ -752,7 +752,13 @@ subscribe('chat-server-notification', { chatId: 'string', text: 'string' }, (bod
 
 subscribe(
   'chat-character-added',
-  { chatId: 'string', active: 'boolean?', character: 'any', characterPresence: 'any?' },
+  {
+    chatId: 'string',
+    active: 'boolean?',
+    character: 'any',
+    characterPresence: 'any?',
+    variables: 'any?',
+  },
   (body) => {
     const { details, allChats } = chatStore.getState()
     const detail = details[body.chatId]
@@ -763,6 +769,7 @@ subscribe(
         ...chat,
         characters: Object.assign({}, chat.characters, { [body.character._id]: true }),
         characterPresence: body.characterPresence ?? chat.characterPresence,
+        variables: body.variables ?? chat.variables,
       }
     })
 
@@ -779,6 +786,7 @@ subscribe(
       details: updateChatDetail(body.chatId, {
         characters: nextActive,
         characterPresence: body.characterPresence ?? detail.chat.characterPresence,
+        variables: body.variables ?? detail.chat.variables,
       }),
     })
 

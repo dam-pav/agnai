@@ -1,5 +1,7 @@
 import { recordPlaceVisit } from '../../db/places'
 import { updateCharacterPresence } from '/common/participant-presence'
+import { adoptParticipantVariables } from '/common/chat-variables'
+import { getClasses } from '../../db/variables'
 import { assertValid } from '/common/valid'
 import { store } from '../../db'
 import { errors, handle } from '../wrap'
@@ -32,17 +34,21 @@ export const addCharacter = handle(async ({ body, params, userId }) => {
   const character = await store.characters.getCharacter(userId, charId)
   if (!character) throw errors.Forbidden
 
+  const variables = adoptParticipantVariables(chat.variables, character, await getClasses(userId))
+
   // TODO: Move query to store module
   const characterPresence = await store.chats.setChatCharacter(chatId, charId, true)
+  await store.chats.update(chatId, { variables })
   const members = await store.chats.getActiveMembers(chatId)
   sendMany(members.concat(chat.userId), {
     type: 'chat-character-added',
     character,
     chatId,
     characterPresence,
+    variables,
   })
 
-  return { success: true, characterPresence }
+  return { success: true, characterPresence, variables }
 })
 
 export const removeCharacter = handle(async ({ params, userId }, _) => {
