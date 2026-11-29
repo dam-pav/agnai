@@ -289,10 +289,7 @@ const UserNavigation: Component = () => {
         </Show>
 
         <CharacterLink />
-        <Item href="/places" ariaLabel="Places">
-          <MapPin aria-hidden="true" />
-          <span>Places</span>
-        </Item>
+        <PlaceLink />
 
         <ChatLink />
 
@@ -378,10 +375,7 @@ const GuestNavigation: Component = () => {
           <UserProfile />
 
           <CharacterLink />
-          <Item href="/places" ariaLabel="Places">
-            <MapPin aria-hidden="true" />
-            <span>Places</span>
-          </Item>
+          <PlaceLink />
 
           <Show when={page.flags.chub}>
             <Item href="/chub" ariaLabel="Character hub">
@@ -718,6 +712,28 @@ const CharacterLink = () => {
       </Item>
       <EndItem>
         <A class="icon-button" href="/editor" role="button" aria-label="Add a new character">
+          <Plus aria-hidden="true" />
+        </A>
+      </EndItem>
+    </MultiItem>
+  )
+}
+
+const PlaceLink = () => {
+  return (
+    <MultiItem>
+      <Item href="/places" ariaLabel="Places">
+        <MapPin aria-hidden="true" />
+        <span>Places</span>
+      </Item>
+      <EndItem>
+        <A
+          class="icon-button"
+          href="/places?create=true"
+          activeClass=""
+          role="button"
+          aria-label="Create a new place"
+        >
           <Plus aria-hidden="true" />
         </A>
       </EndItem>

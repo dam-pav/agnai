@@ -100,6 +100,12 @@ function PlacesRegister() {
   const folder = () => placeFolder(query.folder || '/')
   const [, { onDragStart, onDragEnd }] = useDragDropContext()!
 
+  createEffect(() => {
+    if (query.create !== 'true') return
+    setEditor({})
+    setQuery({ create: undefined }, { replace: true })
+  })
+
   createEffect(() =>
     storage.localSetItem(
       cacheKey,
