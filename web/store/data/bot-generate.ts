@@ -1133,7 +1133,11 @@ async function getGenerateProps(opts: GenerateOpts, active: ChatDetail) {
     replyAs: entities.char,
     messages: entities.messages.slice(),
     impersonate: entities.impersonating,
-    parent: getMessageParent(opts.kind, entities.messages),
+    // Parent links must include OOC adjustments even though they are omitted from the prompt.
+    parent: getMessageParent(
+      opts.kind,
+      opts.kind === 'retry' ? entities.messages : entities.variableMessages
+    ),
     json,
     variableBefore: {},
   }
@@ -1198,8 +1202,6 @@ async function getGenerateProps(opts: GenerateOpts, active: ChatDetail) {
           props.replyAs = getBot(replacing.characterId || active.char._id)
           props.replacing = replacing
           props.messages = entities.messages.slice(0, index)
-          const replaceParent = entities.messages[index - 1]
-          props.parent = replaceParent
         }
       } else if (!lastMsg && secondLastMsg.characterId) {
         // Case: Replacing the first message (i.e. the greeting)
@@ -1281,6 +1283,10 @@ async function getGenerateProps(opts: GenerateOpts, active: ChatDetail) {
       entities.impersonating = getBot(assistantId)
       break
     }
+  }
+
+  if (props.replacing) {
+    props.parent = entities.variableMessages.find((msg) => msg._id === props.replacing!.parent)
   }
 
   const beforeMessages = props.continuing

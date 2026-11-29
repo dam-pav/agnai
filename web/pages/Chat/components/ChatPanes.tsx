@@ -159,11 +159,7 @@ const ChatPanes: Component<{}> = (props) => {
         </Match>
 
         <Match when={pane.pane() === 'variables'}>
-          <Convertible
-            close={closePane}
-            title="Chat Variables"
-            footer={<Button onClick={() => closePane()}>Close</Button>}
-          >
+          <Convertible close={closePane} title="Chat Variables">
             <ChatVariables />
           </Convertible>
         </Match>
