@@ -472,11 +472,15 @@ export function variableContext(
   const lines = hasEditable
     ? [
         '[Chat variables]',
-        automaticUpdates
-          ? 'Use the current values and context below. Select each modifier only if its condition occurs in this turn; otherwise return false. Evaluate each modifier using its condition, the current turn, and the current variable values. Avoid duplicating changes already accounted for; a similar change in an earlier turn does not prevent applying the modifier again when its condition warrants it. Agnai calculates the new values after your response.'
-          : 'Use these current values and context. Automatic variable updates are disabled.',
+        'The context text below describes the current state of its owner at the current variable value. Use it to guide the response: for the character you are portraying, let this state shape their emotions, motivations, decisions, dialogue, and actions. When planning the response, account for this state as well as the events of the turn. For example, a character described as very afraid and looking to flee should perceive and respond to the situation with that fear and desire to escape. Context for other characters describes their behavior; it does not grant knowledge of their private thoughts. Apply this guidance whether or not any modifiers are selected.',
       ]
     : []
+  if (hasEditable)
+    lines.push(
+      automaticUpdates
+        ? 'Select each modifier only if its condition occurs in this turn; otherwise return false. Evaluate each modifier using its condition, the current turn, and the current variable values and context text. Avoid duplicating changes already accounted for; a similar change in an earlier turn does not prevent applying the modifier again when its condition warrants it. Agnai calculates the new values after your response.'
+        : 'Automatic variable updates are disabled.'
+    )
   for (const def of defs) {
     const readOnly = !!characterId && def.ownerKind === 'character' && def.ownerId !== characterId
     const value = state[def.id] ?? def.initial
