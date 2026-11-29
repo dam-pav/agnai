@@ -1,10 +1,13 @@
 import type { JsonField, JsonOutput } from './prompt'
 import type { ResponseSchema } from './types/library'
+import type { AppSchema } from './types'
 
 export type VariableBand = { id: string; min: number; max: number; text: string }
 export type VariableModifier = { id: string; name: string; condition: string; delta: number }
 export type VariableDefinition = {
   name: string
+  /** Omitted in older definitions; defaults to private. */
+  private?: boolean
   min: number
   max: number
   precision: number
@@ -22,6 +25,8 @@ export type VariableInstance = {
   classId: string
   name: string
   initial: number
+  /** Undefined inherits the class default. */
+  private?: boolean
   /** Portable fallback. The library definition takes precedence when resolving new snapshots. */
   classSnapshot: VariableDefinition & { revision: number }
   /** Undefined inherits; an empty list explicitly replaces with no entries. */
@@ -81,6 +86,10 @@ function entries<T extends { id: string }>(list: T[], validate: (item: T) => voi
 }
 export function validateVariableDefinition(value: VariableDefinition): void {
   check(value && text(value.name), 'a name is required')
+  check(
+    value.private === undefined || typeof value.private === 'boolean',
+    'invalid privacy setting'
+  )
   check(number(value.min) && number(value.max) && value.min < value.max, 'invalid numeric bounds')
   check(
     Number.isInteger(value.precision) && value.precision >= 0 && value.precision <= 6,
@@ -120,6 +129,10 @@ export function validateVariableDefinition(value: VariableDefinition): void {
 }
 export function validateVariableInstances(value: VariableInstance[]): void {
   entries(value, (instance) => {
+    check(
+      instance.private === undefined || typeof instance.private === 'boolean',
+      'invalid privacy override'
+    )
     check(text(instance.classId) && text(instance.name), 'variable name and class are required')
     check(
       instance.classSnapshot &&
@@ -182,6 +195,7 @@ export function resolveVariables(
       const def = {
         ...cls,
         name: instance.name,
+        private: instance.private ?? cls.private ?? true,
         bands: instance.bands ?? cls.bands,
         modifiers: instance.modifiers ?? cls.modifiers,
       }
@@ -191,6 +205,7 @@ export function resolveVariables(
       seen.add(id)
       result.push({
         name: def.name,
+        private: def.private,
         min: def.min,
         max: def.max,
         precision: def.precision,
@@ -247,7 +262,7 @@ export function adoptPlaceVariables(
   return result
 }
 
-/** Character variables are private; scenarios and the current location are shared. */
+/** Only the replying character's variables, scenarios, and the current place may be updated. */
 export function participantVariables(
   defs: ResolvedVariable[],
   characterId: string,
@@ -447,30 +462,40 @@ export function variableContext(
   defs: ResolvedVariable[],
   state: Record<string, number>,
   userName = 'You',
-  automaticUpdates = true
+  automaticUpdates = true,
+  characterId?: string
 ): string {
   if (!defs.length) return ''
-  const lines = [
-    '[Chat variables]',
-    automaticUpdates
-      ? 'Use the current values and context below. Select each modifier only if its condition occurs in this turn; otherwise return false. Evaluate each modifier using its condition, the current turn, and the current variable values. Avoid duplicating changes already accounted for; a similar change in an earlier turn does not prevent applying the modifier again when its condition warrants it. Agnai calculates the new values after your response.'
-      : 'Use these current values and context. Automatic variable updates are disabled.',
-  ]
+  const hasEditable = defs.some(
+    (def) => !characterId || def.ownerKind !== 'character' || def.ownerId === characterId
+  )
+  const lines = hasEditable
+    ? [
+        '[Chat variables]',
+        automaticUpdates
+          ? 'Use the current values and context below. Select each modifier only if its condition occurs in this turn; otherwise return false. Evaluate each modifier using its condition, the current turn, and the current variable values. Avoid duplicating changes already accounted for; a similar change in an earlier turn does not prevent applying the modifier again when its condition warrants it. Agnai calculates the new values after your response.'
+          : 'Use these current values and context. Automatic variable updates are disabled.',
+      ]
+    : []
   for (const def of defs) {
+    const readOnly = !!characterId && def.ownerKind === 'character' && def.ownerId !== characterId
     const value = state[def.id] ?? def.initial
     const replace = (text: string) =>
       text.replace(/{{char}}/gi, () => def.ownerName).replace(/{{user}}/gi, () => userName)
-    lines.push(
-      `${
-        def.ownerKind === 'character'
-          ? def.ownerName
-          : `${def.ownerKind === 'place' ? 'Place' : 'Scenario'}: ${def.ownerLabel || def.ownerId}`
-      } — ${def.name}: ${value} (range ${def.min} to ${def.max})`
-    )
+    if (!readOnly)
+      lines.push(
+        `${
+          def.ownerKind === 'character'
+            ? def.ownerName
+            : `${def.ownerKind === 'place' ? 'Place' : 'Scenario'}: ${
+                def.ownerLabel || def.ownerId
+              }`
+        } — ${def.name}: ${value} (range ${def.min} to ${def.max})`
+      )
     for (const band of def.bands) {
       if (value >= band.min && value <= band.max) lines.push(replace(band.text))
     }
-    if (automaticUpdates)
+    if (automaticUpdates && !readOnly)
       for (const modifier of def.modifiers)
         lines.push(
           `${modifierField(def.id, modifier.id)}: ${replace(modifier.condition)} → ${
@@ -479,4 +504,42 @@ export function variableContext(
         )
   }
   return lines.join('\n')
+}
+
+/** Public participant state is visible context, never part of another character's update schema. */
+export function participantVariableContext(
+  chat: Pick<
+    AppSchema.Chat,
+    | 'variables'
+    | 'characterId'
+    | 'characters'
+    | 'tempCharacters'
+    | 'currentPlaceId'
+    | 'variableUpdatesDisabled'
+  >,
+  characterId: string,
+  state: Record<string, number>,
+  userName = 'You',
+  impersonateId?: string
+): string {
+  const present = new Set([
+    chat.characterId,
+    characterId,
+    impersonateId,
+    ...Object.keys(chat.characters || {}).filter((id) => chat.characters?.[id]),
+    ...Object.values(chat.tempCharacters || {})
+      .filter((char) => !char.deletedAt && char.favorite !== false)
+      .map((char) => char._id),
+  ])
+  const editable = new Set(
+    participantVariables(chat.variables || [], characterId, chat.currentPlaceId).map(
+      (def) => def.id
+    )
+  )
+  const visible = (chat.variables || []).filter(
+    (def) =>
+      editable.has(def.id) ||
+      (def.ownerKind === 'character' && def.private === false && present.has(def.ownerId))
+  )
+  return variableContext(visible, state, userName, !chat.variableUpdatesDisabled, characterId)
 }

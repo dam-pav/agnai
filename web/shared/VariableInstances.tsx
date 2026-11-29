@@ -7,6 +7,7 @@ import Button from './Button'
 import TextInput from './TextInput'
 import Select from './Select'
 import { VariableBands, VariableModifiers } from './VariableEditor'
+import { Toggle } from './Toggle'
 
 export const VariableInstances: Component<{
   value?: VariableInstance[]
@@ -112,6 +113,22 @@ export const VariableInstances: Component<{
                   value={instance().name}
                   onChange={(ev) => update(index, { name: ev.currentTarget.value })}
                 />
+                <Toggle
+                  fieldName={`private-${instance().id}`}
+                  label="Private"
+                  helperText={
+                    instance().private === undefined
+                      ? 'Inheriting the class default.'
+                      : 'Privacy overridden for this attachment.'
+                  }
+                  value={instance().private ?? effective().private ?? true}
+                  onChange={(value) => update(index, { private: value })}
+                />
+                <Show when={instance().private !== undefined}>
+                  <Button schema="secondary" onClick={() => update(index, { private: undefined })}>
+                    Use class privacy default
+                  </Button>
+                </Show>
                 <TextInput
                   type="number"
                   step={10 ** -effective().precision}

@@ -4,6 +4,7 @@ import { VariableBand, VariableDefinition, VariableModifier } from '/common/chat
 import Button from './Button'
 import TextInput from './TextInput'
 import { ConfirmModal } from './Modal'
+import { Toggle } from './Toggle'
 
 export const VariableBands: Component<{
   value: VariableBand[]
@@ -156,6 +157,13 @@ export const VariableDefinitionEditor: Component<{
         label="Class name"
         value={props.value.name}
         onChange={(ev) => update({ name: ev.currentTarget.value })}
+      />
+      <Toggle
+        fieldName="variable-class-private"
+        label="Private"
+        helperText="Default for attached variables. Private character values are only included in that character’s own context."
+        value={props.value.private ?? true}
+        onChange={(value) => update({ private: value })}
       />
       <div class="flex flex-wrap gap-2">
         <TextInput

@@ -3,7 +3,7 @@ import { getChatPlaces } from './places'
 import {
   participantVariables,
   variableState,
-  variableContext,
+  participantVariableContext,
   withVariableSchema,
   finalizeVariableOutput,
   assertVariableSupport,
@@ -762,15 +762,12 @@ async function getActivePromptOptions(
 
   const promptOpts = {
     places: await getChatPlaces(entities.chat._id),
-    variableContext: variableContext(
-      participantVariables(
-        entities.chat.variables || [],
-        props.replyAs._id,
-        entities.chat.currentPlaceId
-      ),
+    variableContext: participantVariableContext(
+      entities.chat,
+      props.replyAs._id,
       props.variableBefore,
       props.impersonate?.name || entities.profile.handle,
-      !entities.chat.variableUpdatesDisabled
+      props.impersonate?._id
     ),
     kind: opts.kind,
     char: entities.char,
@@ -952,15 +949,12 @@ async function createActiveChatPrompt(opts: GenerateOpts) {
 
   const promptOpts: PromptOpts = {
     places: await getChatPlaces(entities.chat._id),
-    variableContext: variableContext(
-      participantVariables(
-        entities.chat.variables || [],
-        props.replyAs._id,
-        entities.chat.currentPlaceId
-      ),
+    variableContext: participantVariableContext(
+      entities.chat,
+      props.replyAs._id,
       props.variableBefore,
       props.impersonate?.name || entities.profile.handle,
-      !entities.chat.variableUpdatesDisabled
+      props.impersonate?._id
     ),
     kind: opts.kind,
     sender: entities.profile,

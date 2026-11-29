@@ -1,11 +1,11 @@
-import { adoptPlaceVariables } from '/common/chat-variables'
+import { adoptParticipantVariables, adoptPlaceVariables } from '/common/chat-variables'
 import { getClasses } from '../../db/variables'
 import { getPlaces, recordPlaceVisit, recordImpersonatedPlaceVisit } from '../../db/places'
 import {
   participantVariables,
   withVariableSchema,
   variableState,
-  variableContext,
+  participantVariableContext,
   finalizeVariableOutput,
 } from '/common/chat-variables'
 import { UnwrapBody, assertValid } from '/common/valid'
@@ -261,13 +261,14 @@ export const generateMessageV2 = handle(async (req, res) => {
   const stateParent =
     body.continuing?.parent ?? body.replacing?.parent ?? body.parent ?? chat.treeLeafId
   const variableBefore = ents.guest
-    ? body.variableBefore || variableState(variableDefs, [])
-    : variableState(variableDefs, stateParent ? allMessages : [], stateParent)
-  body.parts.variableContext = variableContext(
-    variableDefs,
+    ? body.variableBefore || variableState(chat.variables || [], [])
+    : variableState(chat.variables || [], stateParent ? allMessages : [], stateParent)
+  body.parts.variableContext = participantVariableContext(
+    chat,
+    replyAs._id,
     variableBefore,
     body.impersonate?.name || body.sender?.handle,
-    !chat.variableUpdatesDisabled
+    body.impersonate?._id
   )
 
   let hydration: JsonOutput | undefined
@@ -986,11 +987,13 @@ async function getMessageEntities(req: AppRequest<GenRequest>, res: Response) {
   await recordPlaceVisit(chat)
   if (impersonate) await recordImpersonatedPlaceVisit(chat, userId, impersonate._id)
   const places = await getPlaces(chat.userId)
-  const variables = adoptPlaceVariables(
+  const classes = await getClasses(chat.userId)
+  let variables = adoptPlaceVariables(
     chat.variables,
     places.find((place) => place._id === chat.currentPlaceId),
-    await getClasses(chat.userId)
+    classes
   )
+  if (impersonate) variables = adoptParticipantVariables(variables, impersonate, classes)
   if (variables.length !== (chat.variables || []).length) {
     chat.variables = variables
     await store.chats.update(chat._id, { variables })

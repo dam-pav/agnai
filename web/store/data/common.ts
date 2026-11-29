@@ -1,4 +1,8 @@
-import { adoptPlaceVariables, resolveVariables } from '/common/chat-variables'
+import {
+  adoptParticipantVariables,
+  adoptPlaceVariables,
+  resolveVariables,
+} from '/common/chat-variables'
 import { getChatPlaces } from './places'
 import { variablesApi } from './variables'
 import { chatsApi } from './chats'
@@ -122,10 +126,16 @@ export async function getPromptEntities(opts?: { messageId?: string }): Promise<
     (instance) =>
       !entities.chat.variables?.some((def) => def.id === `place:${currentPlace._id}:${instance.id}`)
   )
-  if (!entities.chat.variables || missingPlaceVariables) {
+  const missingImpersonatedVariables = entities.impersonating?.variables?.some(
+    (instance) =>
+      !entities.chat.variables?.some(
+        (def) => def.id === `character:${entities.impersonating!._id}:${instance.id}`
+      )
+  )
+  if (!entities.chat.variables || missingPlaceVariables || missingImpersonatedVariables) {
     const result = await variablesApi.list()
     if (result.error) throw new Error(result.error)
-    const variables = adoptPlaceVariables(
+    let variables = adoptPlaceVariables(
       entities.chat.variables ||
         resolveVariables(
           [
@@ -141,6 +151,13 @@ export async function getPromptEntities(opts?: { messageId?: string }): Promise<
       currentPlace,
       result.result?.classes || []
     )
+    if (entities.impersonating) {
+      variables = adoptParticipantVariables(
+        variables,
+        entities.impersonating,
+        result.result?.classes || []
+      )
+    }
     const saved = await chatsApi.editChat(entities.chat._id, { variables })
     if (saved.error) throw new Error(saved.error)
     entities.chat = { ...entities.chat, variables }

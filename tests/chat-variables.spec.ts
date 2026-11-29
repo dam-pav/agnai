@@ -13,6 +13,7 @@ import {
   adoptParticipantVariables,
   adoptPlaceVariables,
   participantVariables,
+  participantVariableContext,
   variableFields,
   variableContext,
   variableState,
@@ -63,6 +64,131 @@ const selections = (def: ResolvedVariable, warm: unknown = false, cool: unknown 
 })
 
 describe('Chat variables', () => {
+  it('inherits class privacy, supports attachment overrides, and defaults old definitions to private', () => {
+    expect(defs()[0].private).to.equal(true)
+    for (const classPrivate of [true, false]) {
+      for (const attachmentPrivate of [undefined, true, false]) {
+        const attached = { ...owner, variables: [{ ...instance, private: attachmentPrivate }] }
+        const classes = [{ ...cls, private: classPrivate }]
+        expect(resolveVariables([attached], classes, 'Alice')[0].private).to.equal(
+          attachmentPrivate ?? classPrivate
+        )
+        expect(resolveVariables([attached], [], 'Alice')[0].private).to.equal(
+          attachmentPrivate ?? true
+        )
+      }
+    }
+    const fallback = {
+      ...owner,
+      variables: [{ ...instance, classSnapshot: { ...cls, private: false } }],
+    }
+    expect(resolveVariables([fallback], [], 'Alice')[0].private).to.equal(false)
+    const previous = resolveVariables([owner], [{ ...cls, private: false }], 'Alice')
+    expect(
+      resolveVariables([owner], [{ ...cls, private: true, revision: 2 }], 'Alice', previous)[0]
+        .private
+    ).to.equal(true)
+    expect(previous[0].private).to.equal(false)
+  })
+
+  it('rejects malformed privacy flags in classes, attachments, and chat snapshots', () => {
+    expect(() => validateVariableDefinition({ ...cls, private: 'false' as any })).to.throw(
+      'privacy'
+    )
+    expect(() => validateVariableInstances([{ ...instance, private: 'false' as any }])).to.throw(
+      'privacy'
+    )
+    expect(() => validateResolvedVariables([{ ...defs()[0], private: null as any }])).to.throw(
+      'privacy'
+    )
+  })
+
+  it('shows public participant and impersonated values as facts with no foreign modifiers', () => {
+    const all = resolveVariables(
+      [
+        owner,
+        ...['bob', 'impersonated', 'absent', 'temp-present', 'temp-deleted'].map((_id) => ({
+          ...owner,
+          _id,
+          name: _id,
+          variables: [
+            { ...instance, private: false },
+            { ...instance, id: 'hunger', name: 'Hunger', private: true },
+          ],
+        })),
+      ],
+      [cls],
+      'Alice'
+    )
+    const chat: any = {
+      characterId: 'alice',
+      characters: { bob: true, impersonated: false, absent: false },
+      tempCharacters: {
+        'temp-present': { _id: 'temp-present', favorite: true },
+        'temp-deleted': { _id: 'temp-deleted', deletedAt: '2026-01-01' },
+      },
+      variables: all,
+    }
+    const bob = all.find((def) => def.ownerId === 'bob' && def.instanceId === instance.id)!
+    const context = participantVariableContext(
+      chat,
+      'alice',
+      { [bob.id]: 3 },
+      'User',
+      'impersonated'
+    )
+    expect(context).to.include('Alice — Temperature: 0')
+    expect(context).to.include('bob is very cold')
+    expect(context).to.include('impersonated is very cold')
+    expect(context).to.include('temp-present is very cold')
+    expect(context).not.to.include('bob — Temperature')
+    expect(context).not.to.include('impersonated — Temperature')
+    expect(context).not.to.include('temp-present — Temperature')
+    expect(context).not.to.include('read-only')
+    expect(context).not.to.include('Hunger')
+    expect(context).not.to.include('absent —')
+    expect(context).not.to.include('temp-deleted —')
+    expect(context).not.to.include('absent is very cold')
+    expect(context).not.to.include('temp-deleted is very cold')
+    expect(participantVariableContext({ ...chat, variables: [bob] }, 'alice', {})).to.equal(
+      'bob is very cold'
+    )
+    expect(
+      participantVariableContext({ ...chat, variables: [bob] }, 'alice', { [bob.id]: 20 })
+    ).to.equal('')
+    for (const def of all.filter((def) => def.ownerId !== 'alice')) {
+      expect(context).not.to.include(modifierField(def.id, 'warm'))
+      expect(context).not.to.include(modifierField(def.id, 'cool'))
+    }
+    const editable = participantVariables(all, 'alice')
+    const fields = variableFields(editable).map((field) => field.name)
+    expect(fields).to.deep.equal(variableFields([all[0]]).map((field) => field.name))
+    expect(() =>
+      applyVariableModifiers(
+        editable,
+        {},
+        {
+          ...selections(all[0]),
+          ...selections(bob, true),
+        }
+      )
+    ).to.throw('unknown modifier selection')
+    const result = applyVariableModifiers(editable, {}, selections(all[0], true))
+    expect(result.values).to.deep.equal({ [all[0].id]: 3 })
+    expect(variableState(all, [{ _id: 'reply', json: { variables: result } }])[bob.id]).to.equal(0)
+    const ownTurn = participantVariableContext(chat, 'bob', {})
+    expect(ownTurn).to.include('bob — Hunger: 0')
+    expect(ownTurn).to.include(modifierField(bob.id, 'warm'))
+    expect(ownTurn).not.to.include('Alice — Temperature')
+    const disabled = participantVariableContext(
+      { ...chat, variableUpdatesDisabled: true },
+      'alice',
+      {}
+    )
+    expect(disabled).to.include('bob is very cold')
+    expect(disabled).not.to.include(modifierField(all[0].id, 'warm'))
+  })
+
   it('shares only the current place variables and restores their branch values on return', () => {
     const harbor = { ...owner, _id: 'harbor', kind: 'place' as const, name: 'Harbor' }
     const forest = { ...harbor, _id: 'forest', name: 'Forest' }

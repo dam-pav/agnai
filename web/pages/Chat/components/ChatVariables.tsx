@@ -36,6 +36,7 @@ export default function ChatVariables() {
   const userName = userStore((state) => ({ name: state.profile?.handle || 'You' }))
   const characters = characterStore((state) => ({
     impersonating: state.impersonating?.name,
+    impersonated: state.impersonating,
     map: state.chatChars.map,
   }))
   const [expanded, setExpanded] = createSignal<Record<string, boolean>>({})
@@ -80,6 +81,8 @@ export default function ChatVariables() {
       )
     }
     owners.push(characters.map[char._id] || char)
+    if (characters.impersonated && characters.impersonated._id !== char._id)
+      owners.push(characters.impersonated)
     for (const [id, present] of Object.entries(chat.characters || {})) {
       if (present && id !== char._id && characters.map[id]) owners.push(characters.map[id])
     }
@@ -187,6 +190,7 @@ export default function ChatVariables() {
       const variables = resolveVariables(
         [
           entities.char,
+          ...(entities.impersonating ? [entities.impersonating] : []),
           ...Object.values(entities.characters || {}).filter((char) =>
             char._id.startsWith('temp-')
               ? !char.deletedAt && char.favorite !== false
@@ -308,6 +312,8 @@ export default function ChatVariables() {
                       <div class="flex flex-col gap-2 px-3 pb-3 pt-1">
                         <p class="text-600 text-xs">
                           Range: {def.min} to {def.max} · class revision {def.revision}
+                          {def.ownerKind === 'character' &&
+                            (def.private === false ? ' · Public' : ' · Private')}
                         </p>
                         <Show
                           when={adoptedIds().has(def.id)}
