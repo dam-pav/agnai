@@ -405,13 +405,20 @@ export default function ChatVariables() {
         >
           {(msg) => (
             <For each={msg.json?.variables?.changes}>
-              {(change) => (
-                <p>
-                  {defs().find((def) => def.id === change.variableId)?.name || 'Variable'}:{' '}
-                  {change.before} → {change.after}
-                  {change.modifierIds.length ? '' : ' (manual)'}
-                </p>
-              )}
+              {(change) => {
+                const label = createMemo(() => {
+                  const def = chats.active?.chat.variables?.find(
+                    (def) => def.id === change.variableId
+                  )
+                  return def ? `(${def.ownerLabel || def.ownerName}) ${def.name}` : 'Variable'
+                })
+                return (
+                  <p>
+                    {label()}: {change.before} → {change.after}
+                    {change.modifierIds.length ? '' : ' (manual)'}
+                  </p>
+                )
+              }}
             </For>
           )}
         </For>
