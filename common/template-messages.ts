@@ -11,19 +11,30 @@ export async function toChatMessages(req: GenerateRequestV2, counter: TokenCount
     req.kind === 'continue'
       ? 'Continue the previous assistant reply. Return a JSON object matching the response schema.'
       : 'Return the next reply as a JSON object matching the response schema.'
+  const reasoning = req.settings?.reasoning
+  const thinking = !!reasoning?.enabled && reasoning.effort !== 'none'
+  const freshTurn = structured || thinking
+  const instruction = structured
+    ? structuredInstruction
+    : req.kind === 'continue'
+    ? 'Continue the previous assistant reply.'
+    : `Write ${req.replyAs.name}'s next reply.`
   // A plaintext assistant prefill is incompatible with JSON grammar sampling in llama.cpp.
-  const parts = structured
+  // It also starts the answer before a reasoning model can open its thought channel.
+  const parts = freshTurn
     ? {
         ...req.parts,
         prefill: '',
         post: req.parts.post
-          .filter(
-            (text) => text.trim() !== `${req.replyAs.name}:` && text !== structuredInstruction
-          )
-          .concat(structuredInstruction),
+          .filter((text) => text.trim() !== `${req.replyAs.name}:` && text !== instruction)
+          .concat(
+            !structured && req.parts.prefill?.trim()
+              ? [`Begin the answer with: ${req.parts.prefill.trim()}`, instruction]
+              : [instruction]
+          ),
       }
     : req.parts
-  const assembled = await assemblePrompt(structured ? { ...req, parts } : req, counter, true)
+  const assembled = await assemblePrompt(freshTurn ? { ...req, parts } : req, counter, true)
 
   const { sections } = assembled
   const {
@@ -139,12 +150,12 @@ export async function toChatMessages(req: GenerateRequestV2, counter: TokenCount
   // }
 
   const ensureLastRoleIsUser = req.settings?.postUserRole || req.subscription?.preset?.postUserRole
-  const role = structured || ensureLastRoleIsUser ? 'user' : 'assistant'
-  if (structured || postContent || prefill) {
-    const content = structured
-      ? postContent.includes(structuredInstruction)
+  const role = freshTurn || ensureLastRoleIsUser ? 'user' : 'assistant'
+  if (freshTurn || postContent || prefill) {
+    const content = freshTurn
+      ? postContent.includes(instruction)
         ? postContent
-        : [postContent, structuredInstruction].filter(Boolean).join('\n\n')
+        : [postContent, instruction].filter(Boolean).join('\n\n')
       : `${postContent}${prefill}`
     messages.push({ role, content })
   }

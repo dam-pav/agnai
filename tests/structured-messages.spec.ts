@@ -89,4 +89,44 @@ describe('Structured chat messages', () => {
       .to.include(`${req.replyAs.name}:`)
       .and.include('A character prefill')
   })
+  it('starts a fresh thinking turn without requiring a variable schema', async () => {
+    const req = request(false)
+    req.settings!.reasoning = {
+      enabled: true,
+      effort: 'medium',
+      exclude: false,
+      start: '<think>',
+      end: '</think>',
+      maxTokens: 0,
+    }
+    req.parts.post.unshift('Describe the weather.')
+    const { messages } = await toChatMessages(req, async (text) => text.length)
+    expect(messages.at(-1)?.role).to.equal('user')
+    expect(messages.at(-1)?.content).to.include(`Write ${req.replyAs.name}'s next reply.`)
+    expect(messages.at(-1)?.content).to.include('Describe the weather.')
+    expect(messages.at(-1)?.content).to.include('Begin the answer with: A character prefill')
+    expect(req.parts.prefill).to.equal('A character prefill')
+    expect(req.parts.post).to.include(`${req.replyAs.name}:`)
+  })
+  it('asks to continue after the previous assistant turn when thinking is enabled', async () => {
+    const req = request(false)
+    req.kind = 'continue'
+    req.settings!.reasoning = {
+      enabled: true,
+      effort: 'medium',
+      exclude: false,
+      start: '<think>',
+      end: '</think>',
+      maxTokens: 0,
+    }
+    req.parts.prefill = ''
+    req.lines.push('MainChar: Earlier reply.')
+    req.history!.push({ _id: 'bot', role: 'model', msg: 'MainChar: Earlier reply.', json: {} })
+    req.settings!.skipRoleMerging = true
+    const { messages } = await toChatMessages(req, async (text) => text.length)
+    expect(messages.at(-2)?.role).to.equal('assistant')
+    expect(messages.at(-2)?.content).to.include('Earlier reply.')
+    expect(messages.at(-1)?.role).to.equal('user')
+    expect(messages.at(-1)?.content).to.include('Continue the previous assistant reply.')
+  })
 })
