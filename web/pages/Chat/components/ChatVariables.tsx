@@ -1,6 +1,12 @@
-import { For, Show, createMemo, createSignal } from 'solid-js'
+import { For, Show, createEffect, createMemo, createSignal, on } from 'solid-js'
 import { v4 } from 'uuid'
-import { normalizeVariableValue, resolveVariables, variableState } from '/common/chat-variables'
+import {
+  ResolvedVariable,
+  normalizeVariableValue,
+  resolveVariables,
+  variableState,
+} from '/common/chat-variables'
+import { AppSchema } from '/common/types'
 import { getUserId } from '/web/store/api'
 import {
   chatStore,
@@ -27,8 +33,73 @@ export default function ChatVariables() {
   const messages = msgStore((state) => ({ graph: state.graph }))
   const responses = responseStore((state) => ({ waiting: state.waiting }))
   const userName = userStore((state) => ({ name: state.profile?.handle || 'You' }))
-  const impersonation = characterStore((state) => ({ name: state.impersonating?.name }))
+  const characters = characterStore((state) => ({
+    impersonating: state.impersonating?.name,
+    map: state.chatChars.map,
+  }))
+  const [expanded, setExpanded] = createSignal<Record<string, boolean>>({})
+  const chatId = createMemo(() => chats.active?.chat._id)
+  createEffect(on(chatId, () => setExpanded({})))
+  const toggleExpansion = (id: string, defaultOpen = false) =>
+    setExpanded((prev) => ({ ...prev, [id]: !(prev[id] ?? defaultOpen) }))
   const defs = () => chats.active?.chat.variables || []
+  const adoptedIds = createMemo(() => new Set(defs().map((def) => def.id)))
+  const groups = createMemo(() => {
+    const active = chats.active
+    if (!active) return []
+    const { chat, char } = active
+    type Owner = Pick<AppSchema.Character, '_id' | 'name' | 'variables'> & {
+      kind: 'scenario' | 'character'
+    }
+    type Group = { id: string; name: string; label: string; variables: ResolvedVariable[] }
+    const owners: Owner[] = []
+    for (const id of chat.scenarioIds || []) {
+      owners.push(
+        scenarios.list.find((scenario) => scenario._id === id) || {
+          _id: id,
+          name: defs().find((def) => def.ownerId === id)?.ownerLabel || id,
+          kind: 'scenario',
+        }
+      )
+    }
+    owners.push(characters.map[char._id] || char)
+    for (const [id, present] of Object.entries(chat.characters || {})) {
+      if (present && id !== char._id && characters.map[id]) owners.push(characters.map[id])
+    }
+    for (const temp of Object.values(chat.tempCharacters || {})) {
+      if (temp._id !== char._id && !temp.deletedAt && temp.favorite !== false) owners.push(temp)
+    }
+    const byOwner = new Map<string, Group>()
+    const add = (kind: Owner['kind'], id: string, name: string) => {
+      const key = `${kind}:${id}`
+      let group = byOwner.get(key)
+      if (!group) {
+        group = {
+          id: key,
+          name,
+          label:
+            kind === 'scenario' ? 'Scenario' : id === char._id ? 'Main character' : 'Participant',
+          variables: [],
+        }
+        byOwner.set(key, group)
+      }
+      return group
+    }
+    for (const owner of owners) add(owner.kind, owner._id, owner.name)
+    for (const def of defs()) {
+      add(def.ownerKind, def.ownerId, def.ownerLabel || def.ownerName).variables.push(def)
+    }
+    // Show new participants' attachments without silently replacing the chat's saved definitions.
+    const available = resolveVariables(owners, [], char.name)
+    for (const def of available) {
+      if (!adoptedIds().has(def.id)) {
+        add(def.ownerKind, def.ownerId, def.ownerLabel || def.ownerName).variables.push(def)
+      }
+    }
+    const rank = (group: Group) =>
+      group.id.startsWith('scenario:') ? 0 : group.id === `character:${char._id}` ? 1 : 2
+    return [...byOwner.values()].sort((a, b) => rank(a) - rank(b))
+  })
   const branch = createMemo(() => Object.values(messages.graph.tree).map((node) => node.msg))
   const values = createMemo(() => variableState(defs(), branch(), chats.active?.chat.treeLeafId))
   const [drafts, setDrafts] = createSignal<Record<string, number>>({})
@@ -93,8 +164,10 @@ export default function ChatVariables() {
       const variables = resolveVariables(
         [
           entities.char,
-          ...Object.values(entities.characters || {}).filter(
-            (char) => entities.chat.characters?.[char._id] || char._id.startsWith('temp-')
+          ...Object.values(entities.characters || {}).filter((char) =>
+            char._id.startsWith('temp-')
+              ? !char.deletedAt && char.favorite !== false
+              : entities.chat.characters?.[char._id]
           ),
           ...entities.scenarios,
         ],
@@ -142,95 +215,178 @@ export default function ChatVariables() {
       setRefreshing(false)
     })
   return (
-    <div class="flex flex-col gap-4">
-      <p>
-        Values follow the selected conversation branch. Automatic updates require a model that
-        supports structured responses.
+    <div class="flex flex-col gap-3">
+      <p class="text-600 text-xs">
+        Values follow the selected conversation branch. Expand a variable for details.
       </p>
       <Show when={error()}>
         <p role="alert" class="text-red-400">
           {error()}
         </p>
       </Show>
-      <Toggle
-        disabled={disabled()}
-        fieldName="automaticVariables"
-        label="Automatic variable updates"
-        value={!chats.active?.chat.variableUpdatesDisabled}
-        onChange={(value) => run(() => updateChat({ variableUpdatesDisabled: !value }))}
-      />
-      <div class="flex flex-col gap-2">
-        <Show
-          when={chats.active?.chat.scenarioIds?.length}
-          fallback={
-            <p>
-              No Library scenario is attached to this chat. To include a scenario's variables,
-              select its Scenario in Edit Chat, save, then adopt its definitions here.
-            </p>
-          }
-        >
-          <p>
-            Attached scenarios:{' '}
-            {chats.active?.chat.scenarioIds
-              ?.map((id) => scenarios.list.find((scenario) => scenario._id === id)?.name || id)
-              .join(', ')}
-          </p>
-        </Show>
-        <Button
-          disabled={disabled()}
-          schema="secondary"
-          onClick={() => pane.update('chat-settings')}
-        >
-          Edit Chat scenario
-        </Button>
-      </div>
-      <Button disabled={disabled()} schema="secondary" onClick={() => setRefreshing(true)}>
-        Adopt current variable definitions
-      </Button>
-      <Show when={!defs().length}>
-        <p>
-          No variables attached. Add variables in the character or scenario editor, then adopt their
-          definitions here.
-        </p>
-      </Show>
-      <For each={defs()}>
-        {(def) => (
-          <div class="flex flex-col gap-2 rounded bg-[var(--bg-800)] p-3">
-            <b>
-              {def.ownerKind === 'character'
-                ? def.ownerName
-                : `Scenario: ${def.ownerLabel || def.ownerId}`}{' '}
-              — {def.name}: {values()[def.id]}
-            </b>
-            <p class="text-sm">
-              Range: {def.min} to {def.max} · class revision {def.revision}
-            </p>
-            <For
-              each={def.bands.filter(
-                (band) => values()[def.id] >= band.min && values()[def.id] <= band.max
-              )}
+      <div class="flex flex-col gap-2" aria-label="Variables by entity">
+        <For each={groups()}>
+          {(group) => (
+            <details
+              open={expanded()[group.id] ?? true}
+              class="rounded border border-[var(--bg-600)]"
             >
-              {(band) => (
-                <p class="whitespace-pre-wrap">
-                  {band.text
-                    .replace(/{{char}}/gi, () => def.ownerName)
-                    .replace(/{{user}}/gi, () => impersonation.name || userName.name)}
+              <summary
+                class="cursor-pointer rounded px-2 py-2"
+                onClick={(ev) => {
+                  ev.preventDefault()
+                  toggleExpansion(group.id, true)
+                }}
+              >
+                <span class="inline-flex w-[calc(100%-1.25rem)] items-center justify-between gap-2 align-middle">
+                  <span class="min-w-0">
+                    <span class="block break-words font-bold">{group.name}</span>
+                    <span class="text-600 text-xs">{group.label}</span>
+                  </span>
+                  <span class="text-600 shrink-0 text-xs">
+                    {group.variables.length}{' '}
+                    {group.variables.length === 1 ? 'variable' : 'variables'}
+                  </span>
+                </span>
+              </summary>
+              <div class="mb-2 ml-3 mr-2 flex flex-col gap-1 border-l border-[var(--bg-500)] pl-2">
+                <Show when={!group.variables.length}>
+                  <p class="text-600 px-2 py-1 text-sm">No variables attached.</p>
+                </Show>
+                <For each={group.variables}>
+                  {(def) => (
+                    <details open={expanded()[def.id] ?? false} class="rounded bg-[var(--bg-800)]">
+                      <summary
+                        class="cursor-pointer px-2 py-1.5"
+                        onClick={(ev) => {
+                          ev.preventDefault()
+                          toggleExpansion(def.id)
+                        }}
+                      >
+                        <span class="inline-flex w-[calc(100%-1.25rem)] items-center justify-between gap-2 align-middle">
+                          <span class="min-w-0 break-words">{def.name}</span>
+                          <span class="shrink-0 text-right tabular-nums">
+                            <Show
+                              when={adoptedIds().has(def.id)}
+                              fallback={<span class="text-600 text-xs">Not adopted</span>}
+                            >
+                              {values()[def.id]}
+                            </Show>
+                          </span>
+                        </span>
+                      </summary>
+                      <div class="flex flex-col gap-2 px-3 pb-3 pt-1">
+                        <p class="text-600 text-xs">
+                          Range: {def.min} to {def.max} · class revision {def.revision}
+                        </p>
+                        <Show
+                          when={adoptedIds().has(def.id)}
+                          fallback={
+                            <>
+                              <p class="text-sm">
+                                Starting value: {def.initial}. Adopt current definitions to use this
+                                variable in the chat.
+                              </p>
+                              <Button
+                                disabled={disabled()}
+                                schema="secondary"
+                                onClick={() => setRefreshing(true)}
+                              >
+                                Adopt current variable definitions
+                              </Button>
+                            </>
+                          }
+                        >
+                          <For
+                            each={def.bands.filter(
+                              (band) => values()[def.id] >= band.min && values()[def.id] <= band.max
+                            )}
+                          >
+                            {(band) => (
+                              <p class="whitespace-pre-wrap text-sm">
+                                {band.text
+                                  .replace(/{{char}}/gi, () => def.ownerName)
+                                  .replace(
+                                    /{{user}}/gi,
+                                    () => characters.impersonating || userName.name
+                                  )}
+                              </p>
+                            )}
+                          </For>
+                          <TextInput
+                            type="number"
+                            step={10 ** -def.precision}
+                            label="Set value"
+                            input={{ 'aria-label': `Set ${def.name} for ${group.name}` }}
+                            disabled={disabled()}
+                            value={drafts()[def.id] ?? values()[def.id]}
+                            onChange={(ev) =>
+                              setDrafts({ ...drafts(), [def.id]: +ev.currentTarget.value })
+                            }
+                          />
+                          <Button disabled={disabled()} onClick={() => adjust(def.id)}>
+                            Apply manual value
+                          </Button>
+                        </Show>
+                      </div>
+                    </details>
+                  )}
+                </For>
+              </div>
+            </details>
+          )}
+        </For>
+      </div>
+      <details class="rounded border border-[var(--bg-600)] p-2">
+        <summary class="cursor-pointer text-sm">Variable settings</summary>
+        <div class="mt-3 flex flex-col gap-3 text-sm">
+          <p>
+            Values follow the selected conversation branch. Automatic updates require a model that
+            supports structured responses.
+          </p>
+          <Toggle
+            disabled={disabled()}
+            fieldName="automaticVariables"
+            label="Automatic variable updates"
+            value={!chats.active?.chat.variableUpdatesDisabled}
+            onChange={(value) => run(() => updateChat({ variableUpdatesDisabled: !value }))}
+          />
+          <div class="flex flex-col gap-2">
+            <Show
+              when={chats.active?.chat.scenarioIds?.length}
+              fallback={
+                <p>
+                  No Library scenario is attached to this chat. To include a scenario's variables,
+                  select its Scenario in Edit Chat, save, then adopt its definitions here.
                 </p>
-              )}
-            </For>
-            <TextInput
-              type="number"
-              step={10 ** -def.precision}
-              label="Set value"
-              value={drafts()[def.id] ?? values()[def.id]}
-              onChange={(ev) => setDrafts({ ...drafts(), [def.id]: +ev.currentTarget.value })}
-            />
-            <Button disabled={disabled()} onClick={() => adjust(def.id)}>
-              Apply manual value
+              }
+            >
+              <p>
+                Attached scenarios:{' '}
+                {chats.active?.chat.scenarioIds
+                  ?.map((id) => scenarios.list.find((scenario) => scenario._id === id)?.name || id)
+                  .join(', ')}
+              </p>
+            </Show>
+            <Button
+              disabled={disabled()}
+              schema="secondary"
+              onClick={() => pane.update('chat-settings')}
+            >
+              Edit Chat scenario
             </Button>
           </div>
-        )}
-      </For>
+          <Button disabled={disabled()} schema="secondary" onClick={() => setRefreshing(true)}>
+            Adopt current variable definitions
+          </Button>
+          <Show when={!defs().length}>
+            <p>
+              No variables attached. Add variables in the character or scenario editor, then adopt
+              their definitions here.
+            </p>
+          </Show>
+        </div>
+      </details>
       <details>
         <summary>Recent changes on this branch</summary>
         <For
