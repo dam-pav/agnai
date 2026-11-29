@@ -1,5 +1,5 @@
 import './convertible.scss'
-import { Component, JSX, Switch } from 'solid-js'
+import { Component, JSX, Show, Switch } from 'solid-js'
 import { X } from 'lucide-solid'
 import { useBgStyle, usePane } from '../hooks'
 import Modal from '../Modal'
@@ -38,7 +38,9 @@ export const Convertible: Component<ConvertibleProps> = (props) => {
           <div style={{ 'grid-area': 'content' }} class="overflow-y-auto overflow-x-hidden px-2">
             {body}
           </div>
-          <Footer>{props.footer}</Footer>
+          <Show when={props.footer}>
+            <Footer>{props.footer}</Footer>
+          </Show>
         </div>
       </Match>
       <Match when={paneOrPopup() === 'popup'}>
