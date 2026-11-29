@@ -453,7 +453,7 @@ export function variableContext(
   const lines = [
     '[Chat variables]',
     automaticUpdates
-      ? 'Use the current values and context below. Select each modifier only if its condition occurs in this turn; otherwise return false. Do not repeat a change from an earlier turn. Agnai calculates the new values after your response.'
+      ? 'Use the current values and context below. Select each modifier only if its condition occurs in this turn; otherwise return false. Evaluate each modifier using its condition, the current turn, and the current variable values. Avoid duplicating changes already accounted for; a similar change in an earlier turn does not prevent applying the modifier again when its condition warrants it. Agnai calculates the new values after your response.'
       : 'Use these current values and context. Automatic variable updates are disabled.',
   ]
   for (const def of defs) {
