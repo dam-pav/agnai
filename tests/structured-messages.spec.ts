@@ -47,6 +47,23 @@ function request(structured = true): GenerateRequestV2 {
 }
 
 describe('Structured chat messages', () => {
+  it('separates injected context blocks from each other and the roleplay instructions', async () => {
+    const req = request()
+    req.parts.variableContext = '[Chat variables]\nHunger modifier → -1'
+    req.parts.placeContext = 'Place knowledge: The Forest\nLush undergrowth.'
+    req.parts.compactionContext = 'Continuity summary:\nThey planned to have warm tea.'
+    req.settings!.gaslight =
+      '<system>Write the next roleplay reply.</system>\n{{history}}\n{{post}}'
+    const { messages } = await toChatMessages(req, async (text) => text.length)
+    expect(messages[0].role).to.equal('system')
+    expect(messages[0].content).to.equal(
+      '[Chat variables]\nHunger modifier → -1\n\n' +
+        'Place knowledge: The Forest\nLush undergrowth.\n\n' +
+        'Continuity summary:\nThey planned to have warm tea.\n\n' +
+        'Write the next roleplay reply.'
+    )
+  })
+
   it('keeps prior compacted context when generating a replacement summary', async () => {
     const req = request(false)
     req.kind = 'summary'

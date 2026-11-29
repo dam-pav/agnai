@@ -459,12 +459,14 @@ export async function injectPlaceholders(template: string, inject: InjectOpts) {
     parts.prefill = await parseTemplate(parts.prefill, { ...templateOpts }).then((t) => t.parsed)
   }
 
+  // Keep separators inside the system blocks: chat conversion joins their contents,
+  // so whitespace between closing/opening tags does not separate these sections.
   if (parts.compactionContext) {
     templateOpts.parts = {
       ...templateOpts.parts,
       props: { ...templateOpts.parts.props, agnai_compaction_context: parts.compactionContext },
     }
-    template = '<system>{{vars.agnai_compaction_context}}</system>\n' + template
+    template = '<system>{{vars.agnai_compaction_context}}\n\n</system>\n' + template
   }
 
   if (parts.placeContext) {
@@ -472,7 +474,7 @@ export async function injectPlaceholders(template: string, inject: InjectOpts) {
       ...templateOpts.parts,
       props: { ...templateOpts.parts.props, agnai_places_context: parts.placeContext },
     }
-    template = '<system>{{vars.agnai_places_context}}</system>\n' + template
+    template = '<system>{{vars.agnai_places_context}}\n\n</system>\n' + template
   }
 
   if (parts.variableContext) {
@@ -480,7 +482,7 @@ export async function injectPlaceholders(template: string, inject: InjectOpts) {
       ...templateOpts.parts,
       props: { ...templateOpts.parts.props, agnai_variables_context: parts.variableContext },
     }
-    template = '<system>{{vars.agnai_variables_context}}</system>\n' + template
+    template = '<system>{{vars.agnai_variables_context}}\n\n</system>\n' + template
   }
 
   const result = await parseTemplate(template, {
