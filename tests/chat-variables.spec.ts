@@ -8,8 +8,10 @@ import {
   normalizeVariableValue,
   validateVariableDefinition,
   validateVariableInstances,
+  validateResolvedVariables,
   resolveVariables,
   adoptParticipantVariables,
+  adoptPlaceVariables,
   participantVariables,
   variableFields,
   variableContext,
@@ -61,6 +63,48 @@ const selections = (def: ResolvedVariable, warm: unknown = false, cool: unknown 
 })
 
 describe('Chat variables', () => {
+  it('shares only the current place variables and restores their branch values on return', () => {
+    const harbor = { ...owner, _id: 'harbor', kind: 'place' as const, name: 'Harbor' }
+    const forest = { ...harbor, _id: 'forest', name: 'Forest' }
+    const first = adoptPlaceVariables(defs(), harbor, [cls])
+    const both = adoptPlaceVariables(first, forest, [cls])
+    const harborId = 'place:harbor:body-temperature'
+    const forestId = 'place:forest:body-temperature'
+    expect(participantVariables(both, 'bob', 'harbor').map((def) => def.id)).to.deep.equal([
+      harborId,
+    ])
+    expect(participantVariables(both, 'bob', 'forest').map((def) => def.id)).to.deep.equal([
+      forestId,
+    ])
+    expect(participantVariables(both, 'bob')).to.deep.equal([])
+    expect(
+      adoptPlaceVariables(both, { ...harbor, variables: [{ ...instance, initial: 10 }] }, [cls])
+    ).to.deep.equal(both)
+    const messages: VariableMessage[] = [
+      {
+        _id: 'turn',
+        json: {
+          variables: {
+            values: { [harborId]: 3 },
+            changes: [
+              { variableId: harborId, modifierIds: ['warm'], delta: 3, before: 0, after: 3 },
+            ],
+          },
+        },
+      },
+    ]
+    expect(variableState(participantVariables(both, 'bob', 'harbor'), messages)[harborId]).to.equal(
+      3
+    )
+    const active = participantVariables(both, 'bob', 'harbor')
+    expect(variableContext(active, {}))
+      .to.include('Place: Harbor')
+      .and.include('Harbor is very cold')
+      .and.not.include('Forest')
+    expect(variableFields(active)).to.have.length(cls.modifiers.length)
+    expect(() => validateResolvedVariables(both)).not.to.throw()
+  })
+
   it('activates a joining participant’s variables at their starting values', () => {
     const participant = { ...owner, _id: 'bob', name: 'Bob' }
     const adopted = adoptParticipantVariables(defs(), participant, [cls])

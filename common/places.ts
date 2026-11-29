@@ -1,5 +1,6 @@
 import { assertValid } from './valid'
 import { AppSchema } from './types'
+import { validateVariableInstances } from './chat-variables'
 
 export function presentCharacterIds(chat: AppSchema.Chat) {
   return [
@@ -72,7 +73,15 @@ function cleanKeywords(values: string[]) {
 
 export type PlaceInput = Pick<
   AppSchema.Place,
-  'name' | 'description' | 'keywords' | 'avatar' | 'imagePrompt' | 'tags' | 'folder' | 'favorite'
+  | 'name'
+  | 'description'
+  | 'keywords'
+  | 'avatar'
+  | 'imagePrompt'
+  | 'tags'
+  | 'folder'
+  | 'favorite'
+  | 'variables'
 >
 
 /** Restrict register edits and imports to configuration, preserving recorded knowledge. */
@@ -87,6 +96,7 @@ export function toPlaceInput(value: unknown): PlaceInput {
       tags: ['string?'],
       folder: 'string?',
       favorite: 'boolean?',
+      variables: ['any?'],
     },
     value
   )
@@ -94,6 +104,7 @@ export function toPlaceInput(value: unknown): PlaceInput {
   if (!name) throw new Error('Place name is required')
   const keywords = cleanKeywords(value.keywords ?? [name])
   if (!keywords.length) throw new Error('At least one place keyword is required')
+  if (value.variables !== undefined) validateVariableInstances(value.variables)
   return {
     name,
     description: value.description,
@@ -105,6 +116,7 @@ export function toPlaceInput(value: unknown): PlaceInput {
       : {}),
     ...(value.folder !== undefined ? { folder: placeFolder(value.folder) } : {}),
     ...(value.favorite !== undefined ? { favorite: value.favorite } : {}),
+    ...(value.variables !== undefined ? { variables: value.variables } : {}),
   }
 }
 

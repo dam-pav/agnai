@@ -330,7 +330,8 @@ export async function createChatStream(
   const subscription = await getSubscriptionPreset(opts.user, !!guestSocketId, opts.settings)
   opts.subscription = subscription
   if (
-    participantVariables(opts.chat.variables || [], opts.replyAs._id).length > 0 &&
+    participantVariables(opts.chat.variables || [], opts.replyAs._id, opts.chat.currentPlaceId)
+      .length > 0 &&
     !opts.chat.variableUpdatesDisabled &&
     opts.kind !== 'summary' &&
     opts.kind !== 'chat-query'

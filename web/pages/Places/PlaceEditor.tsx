@@ -11,6 +11,7 @@ import { Toggle } from '/web/shared/Toggle'
 import { imageStore, toastStore } from '/web/store'
 import { getAssetUrl } from '/web/shared/util'
 import Tabs, { useTabs } from '/web/shared/Tabs'
+import { VariableInstances } from '/web/shared/VariableInstances'
 import { VisitedBy } from './VisitedBy'
 
 export function PlaceEditor(props: {
@@ -35,7 +36,7 @@ export function PlaceEditor(props: {
         }
   )
   const hasKeywords = () => value().keywords?.some((keyword) => keyword.trim()) === true
-  const tabs = useTabs(['General', 'Visited by'])
+  const tabs = useTabs(['General', 'Variables', 'Visited by'])
   const [visitsBusy, setVisitsBusy] = createSignal(false)
   const update = (patch: Partial<PlaceInput>) => setValue((prev) => ({ ...prev, ...patch }))
   const generateImage = () => {
@@ -167,6 +168,12 @@ export function PlaceEditor(props: {
           label="Favorite"
           value={!!value().favorite}
           onChange={(favorite) => update({ favorite })}
+        />
+      </div>
+      <div classList={{ hidden: tabs.current() !== 'Variables' }}>
+        <VariableInstances
+          value={value().variables}
+          update={(variables) => update({ variables })}
         />
       </div>
       <div classList={{ hidden: tabs.current() !== 'Visited by' }}>

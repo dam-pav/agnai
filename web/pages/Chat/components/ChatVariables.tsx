@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createMemo, createSignal, on } from 'solid-js'
+import { For, Show, createEffect, createMemo, createResource, createSignal, on } from 'solid-js'
 import { v4 } from 'uuid'
 import {
   ResolvedVariable,
@@ -18,6 +18,7 @@ import {
 } from '/web/store'
 import { usePaneManager } from '/web/shared/hooks'
 import { variablesApi } from '/web/store/data/variables'
+import { getChatPlaces } from '/web/store/data/places'
 import { getPromptEntities } from '/web/store/data/common'
 import { chatsApi } from '/web/store/data/chats'
 import { msgsApi } from '/web/store/data/messages'
@@ -39,20 +40,36 @@ export default function ChatVariables() {
   }))
   const [expanded, setExpanded] = createSignal<Record<string, boolean>>({})
   const chatId = createMemo(() => chats.active?.chat._id)
+  const [places] = createResource(
+    () => chats.active && ([chats.active.chat._id, chats.active.chat.currentPlaceId] as const),
+    ([id]) => getChatPlaces(id)
+  )
   createEffect(on(chatId, () => setExpanded({})))
   const toggleExpansion = (id: string, defaultOpen = false) =>
     setExpanded((prev) => ({ ...prev, [id]: !(prev[id] ?? defaultOpen) }))
-  const defs = () => chats.active?.chat.variables || []
+  const defs = () =>
+    (chats.active?.chat.variables || []).filter(
+      (def) => def.ownerKind !== 'place' || def.ownerId === chats.active?.chat.currentPlaceId
+    )
   const adoptedIds = createMemo(() => new Set(defs().map((def) => def.id)))
   const groups = createMemo(() => {
     const active = chats.active
     if (!active) return []
     const { chat, char } = active
     type Owner = Pick<AppSchema.Character, '_id' | 'name' | 'variables'> & {
-      kind: 'scenario' | 'character'
+      kind: 'scenario' | 'character' | 'place'
     }
     type Group = { id: string; name: string; label: string; variables: ResolvedVariable[] }
     const owners: Owner[] = []
+    const place = places()?.find((place) => place._id === chat.currentPlaceId)
+    const location = defs().find((def) => def.ownerKind === 'place')
+    if (place) owners.push(place)
+    else if (location)
+      owners.push({
+        _id: location.ownerId,
+        name: location.ownerLabel || location.ownerName,
+        kind: 'place',
+      })
     for (const id of chat.scenarioIds || []) {
       owners.push(
         scenarios.list.find((scenario) => scenario._id === id) || {
@@ -78,7 +95,13 @@ export default function ChatVariables() {
           id: key,
           name,
           label:
-            kind === 'scenario' ? 'Scenario' : id === char._id ? 'Main character' : 'Participant',
+            kind === 'place'
+              ? 'Place'
+              : kind === 'scenario'
+              ? 'Scenario'
+              : id === char._id
+              ? 'Main character'
+              : 'Participant',
           variables: [],
         }
         byOwner.set(key, group)
@@ -170,10 +193,17 @@ export default function ChatVariables() {
               : entities.chat.characters?.[char._id]
           ),
           ...entities.scenarios,
+          ...(await getChatPlaces(entities.chat._id)).filter(
+            (place) => place._id === entities.chat.currentPlaceId
+          ),
         ],
         result.result?.classes || [],
         entities.char.name,
         defs()
+      ).concat(
+        (entities.chat.variables || []).filter(
+          (def) => def.ownerKind === 'place' && def.ownerId !== entities.chat.currentPlaceId
+        )
       )
       const previousValues = values()
       const replayed = variableState(variables, branch(), entities.chat.treeLeafId)

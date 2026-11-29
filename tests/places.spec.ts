@@ -101,6 +101,50 @@ describe('Places', () => {
 })
 
 describe('Place register configuration', () => {
+  const variables = [
+    {
+      id: 'temperature',
+      classId: 'weather',
+      name: 'Temperature',
+      initial: 15,
+      classSnapshot: {
+        name: 'Weather',
+        revision: 1,
+        min: -50,
+        max: 50,
+        precision: 0,
+        bands: [{ id: 'cold', min: -50, max: 0, text: 'The place is freezing.' }],
+        modifiers: [{ id: 'warm', name: 'Warm', condition: 'The sun rises.', delta: 1 }],
+      },
+      bands: [],
+      modifiers: [],
+    },
+  ]
+
+  it('preserves variable attachments and overrides through edits and JSON export/import', () => {
+    const original = { ...place('Harbor'), variables }
+    expect(toPlaceInput(original).variables).to.deep.equal(variables)
+    const imported = importPlaces(JSON.parse(JSON.stringify(exportPlaces([original]))))
+    expect(imported[0].variables).to.deep.equal(variables)
+    expect(toPlaceInput({ ...original, variables: [] }).variables).to.deep.equal([])
+    expect(toPlaceInput(place('Legacy'))).not.to.have.property('variables')
+  })
+
+  it('rejects invalid variable attachments before saving or importing', () => {
+    for (const invalid of [
+      null,
+      {},
+      [null],
+      [{ ...variables[0], initial: 100 }],
+      [{ ...variables[0], classSnapshot: undefined }],
+      [variables[0], variables[0]],
+    ]) {
+      const input = { ...place('Harbor'), variables: invalid }
+      expect(() => toPlaceInput(input)).to.throw()
+      expect(() => importPlaces([input])).to.throw()
+    }
+  })
+
   it('exports configuration without participant knowledge and assigns no imported identity', () => {
     const original = {
       ...place('Harbor', { [host._id]: at }),

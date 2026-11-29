@@ -1,7 +1,7 @@
 import { db } from '../../db/client'
 import { recordPlaceVisit } from '../../db/places'
-import { validateResolvedVariables } from '/common/chat-variables'
-import { resolveChatVariables } from '../../db/variables'
+import { adoptPlaceVariables, validateResolvedVariables } from '/common/chat-variables'
+import { getClasses, resolveChatVariables } from '../../db/variables'
 import { assertValid } from '/common/valid'
 import { config } from '../../config'
 import { store } from '../../db'
@@ -98,6 +98,14 @@ export const updateChat = handle(async ({ params, body, user, userId }) => {
 
   if (body.refreshVariables)
     update.variables = await resolveChatVariables({ ...prev, ...update } as AppSchema.Chat)
+  else if (body.currentPlaceId !== undefined) {
+    const place = await db('place').findOne({ _id: body.currentPlaceId, userId })
+    update.variables = adoptPlaceVariables(
+      update.variables || [],
+      place || undefined,
+      await getClasses(userId)
+    )
+  }
   const chat = await store.chats.update(id, update)
   if (chat) {
     await recordPlaceVisit(chat)
@@ -106,6 +114,7 @@ export const updateChat = handle(async ({ params, body, user, userId }) => {
         type: 'chat-place-changed',
         chatId: id,
         currentPlaceId: chat.currentPlaceId || '',
+        variables: chat.variables,
       })
   }
   return chat

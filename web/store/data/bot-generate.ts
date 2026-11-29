@@ -415,7 +415,8 @@ async function handleStreamTick(
 
       const variableDefs = participantVariables(
         req.entities.chat.variables || [],
-        req.request.replyAs._id
+        req.request.replyAs._id,
+        req.entities.chat.currentPlaceId
       )
       if (opts.signal.signal.aborted && variableDefs.length) return
       opts.state = 'done'
@@ -760,7 +761,11 @@ async function getActivePromptOptions(
   const promptOpts = {
     places: await getChatPlaces(entities.chat._id),
     variableContext: variableContext(
-      participantVariables(entities.chat.variables || [], props.replyAs._id),
+      participantVariables(
+        entities.chat.variables || [],
+        props.replyAs._id,
+        entities.chat.currentPlaceId
+      ),
       props.variableBefore,
       props.impersonate?.name || entities.profile.handle,
       !entities.chat.variableUpdatesDisabled
@@ -884,7 +889,11 @@ async function createActiveChatPrompt(opts: GenerateOpts) {
         }
       : presetDefs?.schema
 
-  const variableDefs = participantVariables(entities.chat.variables || [], props.replyAs._id)
+  const variableDefs = participantVariables(
+    entities.chat.variables || [],
+    props.replyAs._id,
+    entities.chat.currentPlaceId
+  )
   const variableGeneration =
     variableDefs.length > 0 &&
     !entities.chat.variableUpdatesDisabled &&
@@ -935,7 +944,11 @@ async function createActiveChatPrompt(opts: GenerateOpts) {
   const promptOpts: PromptOpts = {
     places: await getChatPlaces(entities.chat._id),
     variableContext: variableContext(
-      participantVariables(entities.chat.variables || [], props.replyAs._id),
+      participantVariables(
+        entities.chat.variables || [],
+        props.replyAs._id,
+        entities.chat.currentPlaceId
+      ),
       props.variableBefore,
       props.impersonate?.name || entities.profile.handle,
       !entities.chat.variableUpdatesDisabled

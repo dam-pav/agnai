@@ -911,12 +911,19 @@ function updateDetails(id: string, update: Partial<ChatDetail>): Record<string, 
   return next
 }
 
-subscribe('chat-place-changed', { chatId: 'string', currentPlaceId: 'string' }, (body) => {
-  const { allChats } = chatStore.getState()
-  chatStore.setState({
-    allChats: allChats.map((chat) =>
-      chat._id === body.chatId ? { ...chat, currentPlaceId: body.currentPlaceId } : chat
-    ),
-    details: updateChatDetail(body.chatId, { currentPlaceId: body.currentPlaceId }),
-  })
-})
+subscribe(
+  'chat-place-changed',
+  { chatId: 'string', currentPlaceId: 'string', variables: ['any?'] },
+  (body) => {
+    const { allChats } = chatStore.getState()
+    chatStore.setState({
+      allChats: allChats.map((chat) =>
+        chat._id === body.chatId ? { ...chat, currentPlaceId: body.currentPlaceId } : chat
+      ),
+      details: updateChatDetail(body.chatId, {
+        currentPlaceId: body.currentPlaceId,
+        ...(body.variables ? { variables: body.variables } : {}),
+      }),
+    })
+  }
+)

@@ -34,7 +34,7 @@ export type ResolvedVariable = VariableDefinition & {
   classId: string
   revision: number
   ownerId: string
-  ownerKind: 'character' | 'scenario'
+  ownerKind: 'character' | 'scenario' | 'place'
   ownerName: string
   ownerLabel?: string
   initial: number
@@ -166,7 +166,7 @@ export function resolveVariables(
   owners: Array<{
     _id: string
     name: string
-    kind: 'character' | 'scenario'
+    kind: 'character' | 'scenario' | 'place'
     variables?: VariableInstance[]
   }>,
   classes: VariableClass[],
@@ -202,7 +202,7 @@ export function resolveVariables(
         revision: cls.revision,
         ownerId: owner._id,
         ownerKind: owner.kind,
-        ownerName: owner.kind === 'character' ? owner.name : mainCharacterName,
+        ownerName: owner.kind === 'scenario' ? mainCharacterName : owner.name,
         ownerLabel: owner.name,
         initial: normalizeVariableValue(
           def,
@@ -231,12 +231,33 @@ export function adoptParticipantVariables(
   return result
 }
 
-/** Character variables are private to their owner; scenario variables are shared. */
+/** Adopt a location's attachments without replacing saved definitions or past location values. */
+export function adoptPlaceVariables(
+  previous: ResolvedVariable[] = [],
+  place: { _id: string; name: string; kind: 'place'; variables?: VariableInstance[] } | undefined,
+  classes: VariableClass[]
+): ResolvedVariable[] {
+  if (!place) return previous
+  const adopted = new Set(previous.map((def) => def.id))
+  const variables = (place.variables || []).filter(
+    (instance) => !adopted.has(`place:${place._id}:${instance.id}`)
+  )
+  const result = previous.concat(resolveVariables([{ ...place, variables }], classes, place.name))
+  validateResolvedVariables(result)
+  return result
+}
+
+/** Character variables are private; scenarios and the current location are shared. */
 export function participantVariables(
   defs: ResolvedVariable[],
-  characterId: string
+  characterId: string,
+  currentPlaceId?: string
 ): ResolvedVariable[] {
-  return defs.filter((def) => def.ownerKind === 'scenario' || def.ownerId === characterId)
+  return defs.filter((def) =>
+    def.ownerKind === 'place'
+      ? def.ownerId === currentPlaceId
+      : def.ownerKind === 'scenario' || def.ownerId === characterId
+  )
 }
 export function validateResolvedVariables(value: ResolvedVariable[]): void {
   check(Array.isArray(value) && value.length <= 100, 'invalid chat snapshot')
@@ -251,10 +272,7 @@ export function validateResolvedVariables(value: ResolvedVariable[]): void {
         text(variable.instanceId),
       'invalid variable owner'
     )
-    check(
-      variable.ownerKind === 'character' || variable.ownerKind === 'scenario',
-      'invalid owner kind'
-    )
+    check(['character', 'scenario', 'place'].includes(variable.ownerKind), 'invalid owner kind')
     check(Number.isInteger(variable.revision) && variable.revision > 0, 'invalid class revision')
     check(
       number(variable.initial) &&
@@ -444,7 +462,9 @@ export function variableContext(
       text.replace(/{{char}}/gi, () => def.ownerName).replace(/{{user}}/gi, () => userName)
     lines.push(
       `${
-        def.ownerKind === 'character' ? def.ownerName : `Scenario: ${def.ownerLabel || def.ownerId}`
+        def.ownerKind === 'character'
+          ? def.ownerName
+          : `${def.ownerKind === 'place' ? 'Place' : 'Scenario'}: ${def.ownerLabel || def.ownerId}`
       } — ${def.name}: ${value} (range ${def.min} to ${def.max})`
     )
     for (const band of def.bands) {

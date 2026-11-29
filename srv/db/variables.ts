@@ -5,6 +5,7 @@ import {
   VariableClass,
   validateVariableDefinition,
   resolveVariables,
+  validateResolvedVariables,
 } from '/common/chat-variables'
 import type { AppSchema } from '/common/types'
 
@@ -13,7 +14,7 @@ export async function resolveChatVariables(chat: AppSchema.Chat) {
     chat.characterId,
     ...Object.keys(chat.characters || {}).filter((id) => chat.characters?.[id]),
   ]
-  const [characters, scenarios, classes] = await Promise.all([
+  const [characters, scenarios, classes, places] = await Promise.all([
     db('character')
       .find({ _id: { $in: ids }, userId: chat.userId })
       .toArray(),
@@ -21,16 +22,26 @@ export async function resolveChatVariables(chat: AppSchema.Chat) {
       .find({ _id: { $in: chat.scenarioIds || [] }, userId: chat.userId })
       .toArray(),
     getClasses(chat.userId),
+    db('place')
+      .find({ _id: chat.currentPlaceId || '', userId: chat.userId })
+      .toArray(),
   ])
   const temporary = Object.values(chat.tempCharacters || {}).filter(
     (char) => !char.deletedAt && char.favorite !== false
   )
-  return resolveVariables(
-    [...characters, ...temporary, ...scenarios],
+  const variables = resolveVariables(
+    [...characters, ...temporary, ...scenarios, ...places],
     classes,
     characters.find((char) => char._id === chat.characterId)?.name || 'Character',
     chat.variables
   )
+  const result = variables.concat(
+    (chat.variables || []).filter(
+      (def) => def.ownerKind === 'place' && def.ownerId !== chat.currentPlaceId
+    )
+  )
+  validateResolvedVariables(result)
+  return result
 }
 
 export async function getClasses(userId: string): Promise<VariableClass[]> {

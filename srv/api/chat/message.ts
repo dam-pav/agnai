@@ -1,3 +1,5 @@
+import { adoptPlaceVariables } from '/common/chat-variables'
+import { getClasses } from '../../db/variables'
 import { getPlaces, recordPlaceVisit, recordImpersonatedPlaceVisit } from '../../db/places'
 import {
   participantVariables,
@@ -238,7 +240,7 @@ export const generateMessageV2 = handle(async (req, res) => {
     })
   }
 
-  const variableDefs = participantVariables(chat.variables || [], replyAs._id)
+  const variableDefs = participantVariables(chat.variables || [], replyAs._id, chat.currentPlaceId)
   const variableGeneration =
     variableDefs.length > 0 &&
     !chat.variableUpdatesDisabled &&
@@ -984,6 +986,15 @@ async function getMessageEntities(req: AppRequest<GenRequest>, res: Response) {
   await recordPlaceVisit(chat)
   if (impersonate) await recordImpersonatedPlaceVisit(chat, userId, impersonate._id)
   const places = await getPlaces(chat.userId)
+  const variables = adoptPlaceVariables(
+    chat.variables,
+    places.find((place) => place._id === chat.currentPlaceId),
+    await getClasses(chat.userId)
+  )
+  if (variables.length !== (chat.variables || []).length) {
+    chat.variables = variables
+    await store.chats.update(chat._id, { variables })
+  }
   const resolvedScenario = resolveScenario(chat, mainCharacter, chatScenarios)
 
   return {

@@ -289,6 +289,7 @@ export namespace AppSchema {
     tags?: string[]
     folder?: string
     favorite?: boolean
+    variables?: VariableInstance[]
     createdAt: string
     updatedAt: string
     /** First visit per character, shared across their chats. */

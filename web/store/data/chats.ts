@@ -1,4 +1,5 @@
 import { recordLocalPlaceVisit } from './places'
+import { adoptPlaceVariables } from '/common/chat-variables'
 import { localEmit } from '../socket'
 import { updateCharacterPresence } from '/common/participant-presence'
 import {
@@ -137,6 +138,10 @@ export async function editChat(
   if (!prev) return localApi.error(`Chat not found`)
 
   const next = { ...prev, ...update, background: undefined, updatedAt: new Date().toISOString() }
+  if (update.currentPlaceId !== undefined) {
+    const place = (await loadItem('places')).find((place) => place._id === next.currentPlaceId)
+    next.variables = adoptPlaceVariables(next.variables, place, await loadItem('variableClasses'))
+  }
 
   if (update.useOverrides === false) {
     delete next.overrides
@@ -193,6 +198,7 @@ export async function createChat(characterId: string, props: NewChat) {
       char,
       ...chars.filter((item) => chat.characters?.[item._id]),
       ...(await loadItem('scenario')).filter((item) => chat.scenarioIds?.includes(item._id)),
+      ...(await loadItem('places')).filter((item) => item._id === chat.currentPlaceId),
     ],
     await loadItem('variableClasses'),
     char.name

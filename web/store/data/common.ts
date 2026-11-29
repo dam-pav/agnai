@@ -1,4 +1,5 @@
-import { resolveVariables } from '/common/chat-variables'
+import { adoptPlaceVariables, resolveVariables } from '/common/chat-variables'
+import { getChatPlaces } from './places'
 import { variablesApi } from './variables'
 import { chatsApi } from './chats'
 import { getStore } from '../create'
@@ -114,19 +115,31 @@ export async function getPromptEntities(opts?: { messageId?: string }): Promise<
     )
   }
 
-  if (!entities.chat.variables) {
+  const currentPlace = (await getChatPlaces(entities.chat._id)).find(
+    (place) => place._id === entities.chat.currentPlaceId
+  )
+  const missingPlaceVariables = currentPlace?.variables?.some(
+    (instance) =>
+      !entities.chat.variables?.some((def) => def.id === `place:${currentPlace._id}:${instance.id}`)
+  )
+  if (!entities.chat.variables || missingPlaceVariables) {
     const result = await variablesApi.list()
     if (result.error) throw new Error(result.error)
-    const variables = resolveVariables(
-      [
-        entities.char,
-        ...Object.values(entities.characters || {}).filter(
-          (char) => entities.chat.characters?.[char._id] || char._id.startsWith('temp-')
+    const variables = adoptPlaceVariables(
+      entities.chat.variables ||
+        resolveVariables(
+          [
+            entities.char,
+            ...Object.values(entities.characters || {}).filter(
+              (char) => entities.chat.characters?.[char._id] || char._id.startsWith('temp-')
+            ),
+            ...entities.scenarios,
+          ],
+          result.result?.classes || [],
+          entities.char.name
         ),
-        ...entities.scenarios,
-      ],
-      result.result?.classes || [],
-      entities.char.name
+      currentPlace,
+      result.result?.classes || []
     )
     const saved = await chatsApi.editChat(entities.chat._id, { variables })
     if (saved.error) throw new Error(saved.error)
