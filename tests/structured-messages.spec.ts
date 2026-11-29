@@ -4,6 +4,7 @@ import { toChatMessages } from '../common/template-messages'
 import { GenerateRequestV2 } from '../srv/adapter/type'
 import { entities } from './util'
 import { templates } from '../common/presets/templates'
+import { getJsonSchemaPayload } from '../common/guidance/json-schema'
 
 function request(structured = true): GenerateRequestV2 {
   const { chat, main, user, profile } = entities
@@ -95,6 +96,37 @@ describe('Structured chat messages', () => {
     expect(result.assembled.prompt).not.to.include(`${req.replyAs.name}:`)
     expect(req.parts.prefill).to.equal('A character prefill')
   })
+  for (const mode of ['normal', 'continue', 'custom template', 'explicit system'] as const) {
+    it(`includes the active response schema in the final instruction: ${mode}`, async () => {
+      const req = request()
+      req.jsonSchema!.fields = [
+        { name: "MainChar's response", type: { type: 'string' }, disabled: false },
+        { name: 'warming', type: { type: 'bool' }, disabled: false },
+        { name: 'mood', type: { type: 'enum', enum: ['happy', 'sad'] }, disabled: false },
+        { name: 'privateField', type: { type: 'integer' }, disabled: true },
+      ]
+      if (mode === 'continue') req.kind = 'continue'
+      if (mode === 'custom template') {
+        req.settings!.gaslight = '<system>Stay in character.</system>\n{{history}}'
+      }
+      if (mode === 'explicit system') req.systemPrompt = 'Stay in character.'
+      const { messages } = await toChatMessages(req, async (text) => text.length)
+      const content = messages.at(-1)!.content as string
+      const schema = JSON.parse(content.split('Response schema:\n\n')[1])
+      expect(schema).to.deep.equal(
+        getJsonSchemaPayload(
+          req.jsonSchema!.fields.filter((field) => !field.disabled),
+          'openai',
+          req.jsonSchema!.entities
+        ).json_schema.schema
+      )
+      expect(schema.required).to.deep.equal(["MainChar's response", 'warming', 'mood'])
+      expect(schema.properties.warming.type).to.equal('boolean')
+      expect(schema.properties.mood.enum).to.deep.equal(['happy', 'sad'])
+      expect(content).not.to.include('privateField')
+    })
+  }
+
   it('preserves custom post instructions as user instructions', async () => {
     const req = request()
     req.parts.post.unshift('Describe the weather.')
@@ -127,6 +159,7 @@ describe('Structured chat messages', () => {
     expect(messages.at(-1)?.content)
       .to.include(`${req.replyAs.name}:`)
       .and.include('A character prefill')
+    expect(JSON.stringify(messages)).not.to.include('Response schema:')
   })
   it('starts a fresh thinking turn without requiring a variable schema', async () => {
     const req = request(false)

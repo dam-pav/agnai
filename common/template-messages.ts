@@ -4,13 +4,27 @@ import { CompletionItem } from './requests/openai'
 import { AppSchema, TokenCounter } from './types'
 import { findLast } from './util'
 import { GenerateRequestV2 } from '/srv/adapter/type'
+import { getJsonSchemaPayload } from './guidance/json-schema'
 
 export async function toChatMessages(req: GenerateRequestV2, counter: TokenCounter) {
-  const structured = !!req.jsonSchema?.fields.some((field) => !field.disabled)
-  const structuredInstruction =
+  const fields = req.jsonSchema?.fields.filter((field) => !field.disabled) || []
+  const structured = fields.length > 0
+  const structuredAction =
     req.kind === 'continue'
       ? 'Continue the previous assistant reply. Return a JSON object matching the response schema.'
       : 'Return the next reply as a JSON object matching the response schema.'
+  const structuredInstruction = structured
+    ? [
+        structuredAction,
+        'Use the exact property names and types below. Include every required property and no additional properties. Return the JSON object without Markdown fences.',
+        'Response schema:',
+        JSON.stringify(
+          getJsonSchemaPayload(fields, 'openai', req.jsonSchema!.entities).json_schema.schema,
+          null,
+          2
+        ),
+      ].join('\n\n')
+    : ''
   const reasoning = req.settings?.reasoning
   const thinking = !!reasoning?.enabled && reasoning.effort !== 'none'
   const freshTurn = structured || thinking
