@@ -8,23 +8,44 @@ import Modal from '/web/shared/Modal'
 import TextInput from '/web/shared/TextInput'
 import { Toggle } from '/web/shared/Toggle'
 import { markdown } from '/web/shared/markdown'
-import { characterStore } from '/web/store'
+import { characterStore, chatStore } from '/web/store'
+import Select from '/web/shared/Select'
 import { extractReasoning } from '/common/reasoning'
 import Thinking from '/web/shared/Thinking'
 import Purify from 'dompurify'
+import {
+  getContextCompactions,
+  saveContextCompaction,
+  removeContextCompaction,
+} from '/common/context-compaction'
 
 export const CreateMemoryModal: Component<{
   show: boolean
   loading: boolean
   character?: AppSchema.Character
+  chat?: AppSchema.Chat
+  messageId: string
+  canSaveCharacter: boolean
   memory: string
   keywords: string[]
   defaultFocus?: string
-  generate: (focus: string, suggestKeywords: boolean) => void
+  editContext?: boolean
+  generate: (focus: string, suggestKeywords: boolean, compact: boolean) => void
   close: () => void
 }> = (props) => {
+  const [destination, setDestination] = createSignal('character')
+  const compact = () => destination() === 'chat'
+  const existing = () =>
+    props.chat &&
+    getContextCompactions(props.chat, props.character?._id || '').find(
+      (saved) => saved.messageId === props.messageId
+    )
   const [saving, setSaving] = createSignal(false)
-  const [focus, setFocus] = createSignal('')
+  const [memoryFocus, setMemoryFocus] = createSignal('')
+  const [compactionFocus, setCompactionFocus] = createSignal('')
+  const focus = () => (compact() ? compactionFocus() : memoryFocus())
+  const setFocus = (value: string) =>
+    compact() ? setCompactionFocus(value) : setMemoryFocus(value)
   const [suggestKeywords, setSuggestKeywords] = createSignal(true)
   const response = createMemo(() => extractReasoning(props.memory))
   const [entry, setEntry] = createStore<AppSchema.MemoryEntry>({
@@ -38,12 +59,14 @@ export const CreateMemoryModal: Component<{
       () => props.show,
       (show) => {
         if (!show) return
-        setFocus(props.defaultFocus || '')
+        setDestination(props.editContext || !props.canSaveCharacter ? 'chat' : 'character')
+        setMemoryFocus(props.defaultFocus || '')
+        setCompactionFocus(props.editContext ? existing()?.focus || '' : '')
         setSuggestKeywords(props.keywords.length === 0)
         setEntry({
           ...emptyEntry(),
           name: 'Chat Memory',
-          entry: response().content,
+          entry: props.editContext ? existing()?.summary || '' : response().content,
           keywords: props.keywords.slice(),
         })
       }
@@ -76,6 +99,26 @@ export const CreateMemoryModal: Component<{
     if (!character || !memory || !entry.name.trim()) return
 
     setSaving(true)
+    if (compact()) {
+      if (!props.chat) {
+        setSaving(false)
+        return
+      }
+      const latest = chatStore.getState().details[props.chat._id]?.chat || props.chat
+      await chatStore.editChat(
+        props.chat._id,
+        {
+          contextCompactions: saveContextCompaction(latest, character._id, {
+            messageId: props.messageId,
+            summary: memory,
+            focus: compactionFocus().trim(),
+          }),
+        },
+        { onSuccess: props.close }
+      )
+      setSaving(false)
+      return
+    }
     const characterState = characterStore.getState()
     const latestCharacter =
       characterState.chatChars.map[character._id] ||
@@ -112,13 +155,14 @@ export const CreateMemoryModal: Component<{
       close={props.close}
       title={
         <span class="flex items-center gap-2">
-          <BookPlus /> Create Memory for {props.character?.name || 'character'}
+          <BookPlus /> {props.editContext ? 'Saved Chat Context' : 'Create Memory'} for{' '}
+          {props.character?.name || 'character'}
         </span>
       }
       maxWidth="half"
       maxHeight
       footer={
-        <div class="mr-auto flex gap-2">
+        <div class="flex w-full items-center gap-2">
           <Button schema="secondary" onClick={props.close} disabled={saving()}>
             Cancel
           </Button>
@@ -126,48 +170,105 @@ export const CreateMemoryModal: Component<{
             onClick={save}
             disabled={actionsDisabled() || !extractReasoning(entry.entry).content.trim()}
           >
-            {saving() ? 'Saving...' : 'Add Memory'}
+            {saving()
+              ? 'Saving...'
+              : compact()
+              ? existing()
+                ? 'Save Context Changes'
+                : 'Use as Chat Context'
+              : 'Add Memory'}
           </Button>
+          <Show when={compact() && existing()}>
+            <Button
+              schema="red"
+              class="ml-auto"
+              disabled={actionsDisabled()}
+              onClick={async () => {
+                if (!props.chat || !props.character) return
+                setSaving(true)
+                const latest = chatStore.getState().details[props.chat._id]?.chat || props.chat
+                await chatStore.editChat(
+                  props.chat._id,
+                  {
+                    contextCompactions: removeContextCompaction(
+                      latest,
+                      props.character._id,
+                      props.messageId
+                    ),
+                  },
+                  { onSuccess: props.close }
+                )
+                setSaving(false)
+              }}
+            >
+              Delete
+            </Button>
+          </Show>
         </div>
       }
     >
       <div class="flex min-h-full flex-col gap-3">
-        <TextInput
-          label="Entry Name"
-          value={entry.name}
-          required
-          onChange={(event) => setEntry('name', event.currentTarget.value)}
+        <Select
+          label="Save to"
+          value={destination()}
+          disabled={actionsDisabled() || props.editContext}
+          items={[
+            ...(props.canSaveCharacter
+              ? [{ label: 'Character memory book', value: 'character' }]
+              : []),
+            { label: 'Chat context (compact history)', value: 'chat' },
+          ]}
+          onChange={(item) => {
+            setDestination(item.value)
+            setEntry('entry', item.value === 'chat' ? existing()?.summary || '' : '')
+            if (item.value === 'chat' && existing()) setCompactionFocus(existing()?.focus || '')
+          }}
         />
-        <div class="flex shrink-0 items-center gap-3">
-          <label for="create-memory-suggest-keywords" class="cursor-pointer">
-            Suggest Keywords
-          </label>
-          <Toggle
-            fieldName="create-memory-suggest-keywords"
-            value={suggestKeywords()}
-            onChange={setSuggestKeywords}
-          />
-        </div>
-        <TextInput
-          prelabel="Keywords"
-          placeholder="Comma separated words. E.g.: place, person, event"
-          value={entry.keywords.join(',')}
-          onChange={(event) => setEntry('keywords', event.currentTarget.value.split(','))}
-        />
-        <div class="flex flex-row gap-4">
+        <Show when={compact()}>
+          <div class="text-sm">
+            Replaces this participant's context through the selected message. Original messages stay
+            in the chat. Earlier entries stay available for review. The latest entry on the active
+            branch is used for this participant.
+          </div>
+        </Show>
+        <Show when={!compact()}>
           <TextInput
-            prelabel="Priority"
-            type="number"
-            value={entry.priority}
-            onChange={(event) => setEntry('priority', +event.currentTarget.value)}
+            label="Entry Name"
+            value={entry.name}
+            required
+            onChange={(event) => setEntry('name', event.currentTarget.value)}
           />
+          <div class="flex shrink-0 items-center gap-3">
+            <label for="create-memory-suggest-keywords" class="cursor-pointer">
+              Suggest Keywords
+            </label>
+            <Toggle
+              fieldName="create-memory-suggest-keywords"
+              value={suggestKeywords()}
+              onChange={setSuggestKeywords}
+            />
+          </div>
           <TextInput
-            prelabel="Weight"
-            type="number"
-            value={entry.weight}
-            onChange={(event) => setEntry('weight', +event.currentTarget.value)}
+            prelabel="Keywords"
+            placeholder="Comma separated words. E.g.: place, person, event"
+            value={entry.keywords.join(',')}
+            onChange={(event) => setEntry('keywords', event.currentTarget.value.split(','))}
           />
-        </div>
+          <div class="flex flex-row gap-4">
+            <TextInput
+              prelabel="Priority"
+              type="number"
+              value={entry.priority}
+              onChange={(event) => setEntry('priority', +event.currentTarget.value)}
+            />
+            <TextInput
+              prelabel="Weight"
+              type="number"
+              value={entry.weight}
+              onChange={(event) => setEntry('weight', +event.currentTarget.value)}
+            />
+          </div>
+        </Show>
         <TextInput
           prelabel="Focus"
           placeholder="Optional guidance for what the memory should emphasize"
@@ -176,10 +277,10 @@ export const CreateMemoryModal: Component<{
         />
         <div>
           <Button
-            onClick={() => props.generate(focus(), suggestKeywords())}
+            onClick={() => props.generate(focus(), !compact() && suggestKeywords(), compact())}
             disabled={actionsDisabled()}
           >
-            Generate
+            {compact() && existing() ? 'Regenerate' : 'Generate'}
           </Button>
         </div>
         <div class="flex shrink-0 grow flex-col">
@@ -210,16 +311,18 @@ export const CreateMemoryModal: Component<{
         <Show when={props.loading}>
           <div class="text-600 text-sm">Compiling the conversation from this perspective…</div>
         </Show>
-        <div class="flex shrink-0 items-center gap-3">
-          <label for="create-memory-enabled" class="cursor-pointer">
-            Add Memory as Enabled
-          </label>
-          <Toggle
-            fieldName="create-memory-enabled"
-            value={entry.enabled}
-            onChange={(enabled) => setEntry('enabled', enabled)}
-          />
-        </div>
+        <Show when={!compact()}>
+          <div class="flex shrink-0 items-center gap-3">
+            <label for="create-memory-enabled" class="cursor-pointer">
+              Add Memory as Enabled
+            </label>
+            <Toggle
+              fieldName="create-memory-enabled"
+              value={entry.enabled}
+              onChange={(enabled) => setEntry('enabled', enabled)}
+            />
+          </div>
+        </Show>
       </div>
     </Modal>
   )

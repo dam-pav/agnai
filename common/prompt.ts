@@ -1,3 +1,4 @@
+import { compactChatContext } from './context-compaction'
 import { getPlaceMemoryBook, placeContext } from './places'
 import { wasCharacterPresent } from './participant-presence'
 import type { GenerateRequestV2, HistoryLine } from '../srv/adapter/type'
@@ -50,6 +51,7 @@ export type PromptLine = {
 }
 
 export type PromptPlaceholders = {
+  compactionContext?: string
   placeContext?: string
   variableContext?: string
   scenario?: string
@@ -293,6 +295,12 @@ export async function createPromptParts(
     encoder
   )
 
+  const compacted = compactChatContext(opts.chat, opts.messages, opts.replyAs._id)
+  if (compacted.summary) {
+    parts.compactionContext = `Continuity summary for ${opts.replyAs.name} (earlier conversation):\n${compacted.summary}`
+    parts.greeting = ''
+  }
+
   parts.props = opts.props
 
   const prompt = await injectPlaceholders(template, {
@@ -449,6 +457,14 @@ export async function injectPlaceholders(template: string, inject: InjectOpts) {
 
   if (parts.prefill) {
     parts.prefill = await parseTemplate(parts.prefill, { ...templateOpts }).then((t) => t.parsed)
+  }
+
+  if (parts.compactionContext) {
+    templateOpts.parts = {
+      ...templateOpts.parts,
+      props: { ...templateOpts.parts.props, agnai_compaction_context: parts.compactionContext },
+    }
+    template = '<system>{{vars.agnai_compaction_context}}</system>\n' + template
   }
 
   if (parts.placeContext) {
@@ -830,7 +846,8 @@ export async function getLinesForPrompt(
   /**
    * Message Visibility Filtering
    */
-  const filtered = messages.filter((msg) => {
+  const compacted = compactChatContext(opts.chat, messages, opts.replyAs._id)
+  const filtered = compacted.messages.filter((msg) => {
     const invisible = isMessageInvisible(opts.chat, msg, opts.replyAs._id)
     if (invisible) return false
     return true

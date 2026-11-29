@@ -47,6 +47,17 @@ function request(structured = true): GenerateRequestV2 {
 }
 
 describe('Structured chat messages', () => {
+  it('keeps prior compacted context when generating a replacement summary', async () => {
+    const req = request(false)
+    req.kind = 'summary'
+    req.systemPrompt = 'Compile a new continuity record.'
+    req.parts.compactionContext = 'Prior continuity: Alice has the key.'
+    const { messages } = await toChatMessages(req, async (text) => text.length)
+    expect(messages[0].role).to.equal('system')
+    expect(messages[0].content).to.include('Compile a new continuity record.')
+    expect(messages[0].content).to.include('Alice has the key.')
+  })
+
   it('ends JSON requests with a user instruction and omits plaintext assistant prefixes', async () => {
     const req = request()
     const result = await toChatMessages(req, async (text) => text.length)

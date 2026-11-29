@@ -1,3 +1,4 @@
+import { compactChatContext, removeContextCompaction } from '/common/context-compaction'
 import { getChatPlaces } from './places'
 import {
   participantVariables,
@@ -109,6 +110,7 @@ export type GenerateOpts = { signal: AbortController; hint?: string; systemPromp
       characterId?: string
       useChatPreset?: boolean
       useMemoryPreset?: boolean
+      regenerateContext?: boolean
     }
   | {
       kind: 'chat-query'
@@ -828,6 +830,13 @@ async function createActiveChatPrompt(opts: GenerateOpts) {
 
   const props = await getGenerateProps(opts, active)
   const entities = props.entities
+  // Rebuild an existing record from the preceding context and original messages, not itself.
+  if (opts.kind === 'summary' && opts.regenerateContext && opts.messageId) {
+    entities.chat = {
+      ...entities.chat,
+      contextCompactions: removeContextCompaction(entities.chat, props.replyAs._id, opts.messageId),
+    }
+  }
   // Use the same perspective for history, lore triggers, JSON values and semantic retrieval.
   props.messages = props.messages.filter((msg) =>
     isMessageVisible(entities.chat, msg, props.replyAs._id)
@@ -1000,11 +1009,12 @@ async function createActiveChatPrompt(opts: GenerateOpts) {
     opts.kind === 'retry' ||
     opts.kind === 'chat-query'
 
+  const compacted = compactChatContext(entities.chat, props.messages, props.replyAs._id)
   if (retrievalAllowed) {
     const { users, chats } = await getSemanticRetrievalContent(
       text,
       entities,
-      props.messages,
+      compacted.messages,
       lines.slice()
     )
 

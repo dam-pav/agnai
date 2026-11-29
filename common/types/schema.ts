@@ -296,12 +296,20 @@ export namespace AppSchema {
     visits?: Record<string, string>
   }
 
+  export interface ContextCompaction {
+    messageId: string
+    summary: string
+    focus?: string
+  }
+
   export interface Chat {
     _id: string
     kind: 'chat'
     mode?: 'standard' | 'adventure' | 'companion'
     userId: string
     memoryId?: string
+    /** Saved continuity records by participant. Single entries are the legacy format. */
+    contextCompactions?: Record<string, ContextCompaction | ContextCompaction[]>
     currentPlaceId?: string
     userEmbedId?: string
 

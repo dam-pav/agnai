@@ -77,9 +77,14 @@ import { runPresetParsers } from '/common/chat'
 import { toastStore } from '/web/store/toasts'
 import { CreateMemoryModal } from './CreateMemoryModal'
 import { botGen } from '/web/store/data/bot-generate'
-import { defaultCreateMemoryPrompt, renderCreateMemoryPrompt } from '/common/memory-prompt'
+import {
+  defaultCreateMemoryPrompt,
+  defaultContextCompactionPrompt,
+  renderCreateMemoryPrompt,
+} from '/common/memory-prompt'
 import { joinThoughtTokens } from '/common/requests/util'
 import Thinking from '/web/shared/Thinking'
+import { compactChatContext, getContextCompactions } from '/common/context-compaction'
 
 type MessageProps = {
   messageId: string
@@ -125,12 +130,20 @@ function getAnonName(entityId: string) {
 }
 
 const Message: Component<MessageProps> = (props) => {
+  const [contextCharacter, setContextCharacter] = createSignal<string>()
   let editRef: HTMLDivElement | undefined
   let avatarRef: any
 
   const [ctx] = useAppContext()
   const user = userStore((s) => ({ ui: s.ui, user: s.user }))
   const state = chatStore((s) => ({ memberIds: s.memberIds, chatProfiles: s.chatProfiles }))
+  const savedContextCharacters = createMemo(() =>
+    Object.keys(ctx.chat?.contextCompactions || {}).filter(
+      (id) =>
+        ctx.chat &&
+        getContextCompactions(ctx.chat, id).some((entry) => entry.messageId === props.messageId)
+    )
+  )
   const [edit, setEdit] = createSignal(false)
   const [editSender, setEditSender] = createSignal<string>()
 
@@ -532,7 +545,7 @@ const Message: Component<MessageProps> = (props) => {
                     !edit() &&
                     !props.swipe &&
                     user.user?._id === ctx.chat?.userId &&
-                    ctx.chat?.mode !== 'companion'
+                    (ctx.chat?.mode !== 'companion' || !!contextCharacter())
                   }
                 >
                   <MessageOptions
@@ -551,6 +564,8 @@ const Message: Component<MessageProps> = (props) => {
                     ctx={ctx}
                     preset={props.preset}
                     canUseAttachments={props.canUseAttachments}
+                    contextCharacter={contextCharacter()}
+                    closeContext={() => setContextCharacter(undefined)}
                   />
                 </Match>
 
@@ -592,6 +607,39 @@ const Message: Component<MessageProps> = (props) => {
                 </Match>
               </Switch>
             </span>
+            <Show
+              when={
+                !edit() &&
+                !props.swipe &&
+                ctx.chat?.userId === user.user?._id &&
+                savedContextCharacters().length
+              }
+            >
+              <div class="flex flex-wrap gap-2 pb-1" data-context-entries={props.messageId}>
+                <For each={savedContextCharacters()}>
+                  {(characterId) => (
+                    <Button
+                      schema="secondary"
+                      size="sm"
+                      onClick={() => setContextCharacter(characterId)}
+                    >
+                      <span class="flex items-center gap-1">
+                        <BookPlus size={14} />
+                        Saved context ·{' '}
+                        {ctx.allBots[characterId]?.name ||
+                          ctx.tempMap[characterId]?.name ||
+                          'Participant'}
+                        {ctx.chat &&
+                        compactChatContext(ctx.chat, ctx.messages.path, characterId).entry
+                          ?.messageId === props.messageId
+                          ? ' · Active'
+                          : ''}
+                      </span>
+                    </Button>
+                  )}
+                </For>
+              </div>
+            </Show>
             <div ref={avatarRef} classList={{ 'overflow-hidden': !user.ui.imageWrap }}>
               <Switch>
                 <Match when={msg().adapter === 'image'}>
@@ -768,20 +816,44 @@ const MessageOptions: Component<{
   ctx: ChatContext
   preset: PresetContext | undefined
   canUseAttachments: boolean | undefined
+  contextCharacter?: string
+  closeContext: () => void
 }> = (props) => {
   let menuParent: any
   const [memoryOpen, setMemoryOpen] = createSignal(false)
+  const [editingContext, setEditingContext] = createSignal(false)
   const [memoryLoading, setMemoryLoading] = createSignal(false)
   const [memoryText, setMemoryText] = createSignal('')
   const [memoryKeywords, setMemoryKeywords] = createSignal<string[]>([])
 
   const memoryCharacter = createMemo(() => {
-    if (!props.msg.characterId) return
-    const character = props.ctx.allBots[props.msg.characterId]
-    return character?.userId === props.ctx.user?._id ? character : undefined
+    const id = props.contextCharacter || props.msg.characterId
+    if (!id) return
+    const character = props.ctx.allBots[id] || props.ctx.tempMap[id]
+    return character?.userId === props.ctx.user?._id ||
+      props.ctx.chat?.userId === props.ctx.user?._id
+      ? character
+      : undefined
   })
 
-  const generateMemory = async (focus = '', suggestKeywords = true) => {
+  createEffect(
+    on(
+      () => props.contextCharacter,
+      (id) => {
+        if (!id || !props.ctx.chat) return
+        const saved = getContextCompactions(props.ctx.chat, id).find(
+          (entry) => entry.messageId === props.msg._id
+        )
+        if (!saved) return
+        setMemoryText(saved.summary)
+        setMemoryKeywords([])
+        setEditingContext(true)
+        setMemoryOpen(true)
+      }
+    )
+  )
+
+  const generateMemory = async (focus = '', suggestKeywords = true, compact = false) => {
     const character = memoryCharacter()
     if (!character) return
 
@@ -790,7 +862,9 @@ const MessageOptions: Component<{
     setMemoryLoading(true)
 
     const instruction = renderCreateMemoryPrompt(
-      props.ctx.user?.memoryPrompt?.trim() || defaultCreateMemoryPrompt,
+      compact
+        ? defaultContextCompactionPrompt
+        : props.ctx.user?.memoryPrompt?.trim() || defaultCreateMemoryPrompt,
       { character: character.name, focus, suggestKeywords }
     )
 
@@ -825,6 +899,7 @@ const MessageOptions: Component<{
         messageId: props.msg._id,
         characterId: character._id,
         useMemoryPreset: true,
+        regenerateContext: compact,
         onTick: (response, state) => {
           if (state === 'thought') {
             streamedThoughts += response
@@ -848,6 +923,8 @@ const MessageOptions: Component<{
   }
 
   const createMemory = () => {
+    props.closeContext()
+    setEditingContext(false)
     setMemoryText('')
     setMemoryKeywords([])
     setMemoryOpen(true)
@@ -1109,11 +1186,18 @@ const MessageOptions: Component<{
         show={memoryOpen()}
         loading={memoryLoading()}
         character={memoryCharacter()}
+        chat={props.ctx.chat}
+        messageId={props.msg._id}
+        canSaveCharacter={memoryCharacter()?.userId === props.ctx.user?._id}
         memory={memoryText()}
         keywords={memoryKeywords()}
         defaultFocus={props.ctx.user?.memoryFocus}
+        editContext={editingContext()}
         generate={generateMemory}
-        close={() => setMemoryOpen(false)}
+        close={() => {
+          setMemoryOpen(false)
+          props.closeContext()
+        }}
       />
     </>
   )

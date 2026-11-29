@@ -22,6 +22,7 @@ export const updateChat = handle(async ({ params, body, user, userId }) => {
       scenario: 'string?',
       sampleChat: 'string?',
       memoryId: 'string?',
+      contextCompactions: 'any?',
       overrides: optional({ ...personaValidator }),
       scenarioIds: ['string?'],
       useOverrides: 'boolean?',
@@ -61,6 +62,20 @@ export const updateChat = handle(async ({ params, body, user, userId }) => {
 
   if (body.variables) validateResolvedVariables(body.variables)
 
+  if (body.contextCompactions !== undefined) {
+    if (
+      !body.contextCompactions ||
+      typeof body.contextCompactions !== 'object' ||
+      Array.isArray(body.contextCompactions)
+    )
+      throw new StatusError('Invalid context compactions', 400)
+    for (const entry of Object.values(body.contextCompactions)) {
+      for (const record of Array.isArray(entry) ? entry : [entry]) {
+        assertValid({ messageId: 'string', summary: 'string', focus: 'string?' }, record)
+      }
+    }
+  }
+
   const update: PartialUpdate<AppSchema.Chat> = {
     currentPlaceId: body.currentPlaceId ?? prev.currentPlaceId,
     variables: body.variables ?? prev.variables,
@@ -69,6 +84,7 @@ export const updateChat = handle(async ({ params, body, user, userId }) => {
     mode: body.mode ?? prev.mode,
     adapter: body.adapter ?? prev.adapter,
     memoryId: body.memoryId ?? prev.memoryId,
+    contextCompactions: body.contextCompactions ?? prev.contextCompactions,
     userEmbedId: body.userEmbedId ?? prev.userEmbedId,
     scenarioIds: body.scenarioIds ?? prev.scenarioIds,
     scenarioStates: body.scenarioStates ?? prev.scenarioStates,
