@@ -70,7 +70,7 @@ import { MsgAttachment } from '/srv/adapter/type'
 import { ALLOWED_TYPES } from '/web/store/data/image'
 import { MessageAttachments } from './Attachments'
 import { ComponentEventEmitter, getJsonSchema, isToday, toShortDuration } from '/web/shared/util'
-import { extractReasoning } from '/common/reasoning'
+import { extractReasoning, preserveReasoning } from '/common/reasoning'
 import { SendFunc } from './InputBar'
 import { ContextPreset, PresetContext } from '/web/store/preset-context'
 import { runPresetParsers } from '/common/chat'
@@ -232,7 +232,7 @@ const Message: Component<MessageProps> = (props) => {
 
     const msgV2 = getMessageContent(ctx, props.preset?.current, props, state.chatProfiles, {
       ...message,
-      msg: display,
+      msg: preserveReasoning(message.msg, display, props.preset?.current.reasoning),
     })
     return msgV2
   })
@@ -262,9 +262,13 @@ const Message: Component<MessageProps> = (props) => {
           ...update,
           json: { ...update.json, variables: message.json.variables },
           ...sender,
-          msg: update.json.values?.response
-            ? getJsonDialogue(update.json, { char: ctx.char! })
-            : jsonMsg(),
+          msg: preserveReasoning(
+            message.msg,
+            update.json.values?.response
+              ? getJsonDialogue(update.json, { char: ctx.char! })
+              : jsonMsg(),
+            props.preset?.current.reasoning
+          ),
         })
       }
 

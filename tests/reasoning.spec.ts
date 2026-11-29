@@ -1,8 +1,33 @@
 import { expect } from 'chai'
-import { extractReasoning } from '../common/reasoning'
+import { extractReasoning, preserveReasoning } from '../common/reasoning'
 import { joinThoughtTokens } from '../common/requests/util'
 
 describe('Response thinking', () => {
+  it('preserves thinking when an edited structured response replaces the dialogue', () => {
+    const saved = preserveReasoning('<think>Original plan</think>Old answer', 'Edited answer')
+    expect(extractReasoning(saved)).to.deep.equal({
+      thoughts: ['Original plan'],
+      content: 'Edited answer',
+    })
+    expect(preserveReasoning(saved, 'Formatted edited answer')).to.equal(
+      '<think>Original plan</think>Formatted edited answer'
+    )
+    expect(preserveReasoning(saved, 'Edited again')).to.equal(
+      '<think>Original plan</think>Edited again'
+    )
+  })
+
+  it('keeps multiple stored thought sections and supports empty edited answers', () => {
+    const saved = preserveReasoning('<think>First</think>Old<think>Second</think>', '')
+    expect(extractReasoning(saved)).to.deep.equal({ thoughts: ['First', 'Second'], content: '' })
+  })
+
+  it('does not duplicate thinking already present in the edited response', () => {
+    const edited = '<think>Edited plan</think>Edited answer'
+    expect(preserveReasoning('<think>Original</think>Old', edited)).to.equal(edited)
+    expect(preserveReasoning('Old answer', 'Edited answer')).to.equal('Edited answer')
+  })
+
   it('keeps an unfinished streamed thought separate from the answer', () => {
     expect(extractReasoning('<think>Still thinking')).to.deep.equal({
       thoughts: ['Still thinking'],
@@ -54,6 +79,12 @@ describe('Response thinking', () => {
       thoughts: ['Plan'],
       content: 'Answer',
     })
+    expect(
+      extractReasoning(
+        preserveReasoning('[thinking]Plan[/thinking]Answer', 'Edited answer', opts.tags),
+        opts
+      )
+    ).to.deep.equal({ thoughts: ['Plan'], content: 'Edited answer' })
   })
 
   it('leaves ordinary responses unchanged', () => {

@@ -1,5 +1,17 @@
 import { AppSchema } from './types'
 
+/** Keep stored thinking when rebuilding a response from its editable fields. */
+export function preserveReasoning(
+  original: string,
+  response: string,
+  tags?: AppSchema.UserGenPreset['reasoning']
+) {
+  if (original === response) return response
+  const { thoughts } = extractReasoning(original, { tags })
+  if (!thoughts.length || extractReasoning(response, { tags }).thoughts.length) return response
+  return thoughts.map((thought) => `<think>${thought}</think>`).join('') + response
+}
+
 export function extractReasoning(
   message: string | { thoughts?: string; tokens?: string },
   opts?: { tags?: AppSchema.UserGenPreset['reasoning']; display?: 'all' | 'post' | 'pre' }
