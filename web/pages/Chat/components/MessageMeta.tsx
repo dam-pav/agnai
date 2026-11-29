@@ -8,7 +8,14 @@ import {
   onCleanup,
   Show,
 } from 'solid-js'
-import { imageStore, msgStore, promptStore, responseStore, toastStore } from '../../../store'
+import {
+  chatStore,
+  imageStore,
+  msgStore,
+  promptStore,
+  responseStore,
+  toastStore,
+} from '../../../store'
 import Button from '/web/shared/Button'
 import { useAppContext } from '/web/store/context'
 import TextInput from '/web/shared/TextInput'
@@ -28,6 +35,21 @@ export const MessageMeta: Component = () => {
 
   const close = () => {
     msgStore.setState({ metadata: undefined })
+  }
+
+  const [previewing, setPreviewing] = createSignal(false)
+  const previewPrompt = async () => {
+    const msg = state.msg
+    if (!msg || previewing()) return
+    setPreviewing(true)
+    try {
+      await chatStore.computePrompt(ctx.messages.path, msg)
+      close()
+    } catch (error: any) {
+      toastStore.error(error.message || 'Could not preview the message context')
+    } finally {
+      setPreviewing(false)
+    }
   }
 
   const descendants = createMemo(() => {
@@ -155,7 +177,29 @@ export const MessageMeta: Component = () => {
           <MessageImagePrompt msg={state.msg!} close={close} />
         </Card>
 
-        <Show when={ctx.promptHistory[state.msg!._id]}>
+        <Show
+          when={ctx.promptHistory[state.msg!._id]}
+          fallback={
+            <Card>
+              <div class="flex flex-col gap-2 text-sm">
+                <div>
+                  The original context is only available for messages generated during this browser
+                  session. It is no longer available after reloading the page.
+                </div>
+                <Show when={state.msg?.characterId && state.msg.adapter !== 'image'}>
+                  <div>
+                    Preview an approximation using the conversation before this message and your
+                    current settings.
+                  </div>
+                  <Button onClick={previewPrompt} disabled={previewing()}>
+                    {previewing() ? 'Preparing preview…' : 'Preview message context'}
+                  </Button>
+                </Show>
+              </div>
+            </Card>
+          }
+        >
+          <div class="text-sm font-bold">Original message context</div>
           <pre class="overflow-x-auto whitespace-pre-wrap break-words rounded-sm bg-[var(--bg-700)] p-1 text-sm">
             <Show
               when={typeof ctx.promptHistory[state.msg!._id] === 'string'}

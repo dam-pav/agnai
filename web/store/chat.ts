@@ -579,12 +579,14 @@ export const chatStore = createStore<ChatState>('chat', {
       const detail = details[msg.chatId]
       if (!detail) return
 
-      const entities = await getPromptEntities()
+      const entities = await getPromptEntities({ messageId: msg._id })
+      path = entities.messages.filter((message) => message._id !== msg._id)
 
       const encoder = await getEncoder()
-      const replyAs = detail.replyAs?.startsWith('temp-')
-        ? entities.chat.tempCharacters![detail.replyAs]
-        : entities.characters[detail.replyAs!] || detail.char
+      const replyAsId = msg.characterId || detail.replyAs
+      const replyAs = replyAsId?.startsWith('temp-')
+        ? entities.chat.tempCharacters![replyAsId]
+        : entities.characters[replyAsId!] || detail.char
 
       const resolvedScenario = resolveScenario(
         entities.chat,
