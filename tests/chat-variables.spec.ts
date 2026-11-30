@@ -543,7 +543,7 @@ describe('Chat variables', () => {
         settings: { maxContextLength: 1000 },
       },
       parts: {
-        variableContext: 'Alice is very cold',
+        variableContext: variableContext(defs(), {}, 'User', false),
         persona: '',
         allPersonas: [],
         post: [],
@@ -557,7 +557,10 @@ describe('Chat variables', () => {
       encoder: async (text) => text.length,
     })
     expect(result.parsed).to.include('Alice is very cold')
-    expect(result.sections.strictSystem.join('')).to.include('Alice is very cold')
+    const system = result.sections.strictSystem.join('')
+    expect(system).to.include('Alice — Temperature: 0')
+    expect(system).to.include('Current state: Alice is very cold')
+    expect(system).not.to.include(modifierField(defs()[0].id, 'warm'))
   })
   it('requires structured-output support for automatic updates', () => {
     expect(() => assertVariableSupport('novel')).to.throw('structured output')

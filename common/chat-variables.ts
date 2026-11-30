@@ -472,7 +472,7 @@ export function variableContext(
   const lines = hasEditable
     ? [
         '[Chat variables]',
-        'The context text below describes the current state of its owner at the current variable value. Use it to guide the response: for the character you are portraying, let this state shape their emotions, motivations, decisions, dialogue, and actions. When planning the response, account for this state as well as the events of the turn. For example, a character described as very afraid and looking to flee should perceive and respond to the situation with that fear and desire to escape. Context for other characters describes their behavior; it does not grant knowledge of their private thoughts. Apply this guidance whether or not any modifiers are selected.',
+        'The values and active context text below are authoritative facts about the current state of their owner. Apply them when deciding what happens in this response, before selecting modifiers. For the character you are portraying, this state governs their current emotions, motivations, capabilities, decisions, dialogue, and actions. When a current state conflicts with default personality traits, example dialogue, or behavior in earlier messages, the current state takes precedence; express the personality within those constraints. Reflect the consequences in what the character actually does, rather than merely mentioning the state while continuing incompatible behavior. For example, a normally fearless character who is currently very afraid and looking to flee should make choices driven by fear and escape. Scenario and place states constrain the situation and environment. Context for other characters describes their state; it does not grant knowledge of their private thoughts. These facts apply even when no modifiers are selected or automatic updates are disabled. Use the values supplied here for this response; modifier results take effect afterward.',
       ]
     : []
   if (hasEditable)
@@ -497,7 +497,8 @@ export function variableContext(
         } — ${def.name}: ${value} (range ${def.min} to ${def.max})`
       )
     for (const band of def.bands) {
-      if (value >= band.min && value <= band.max) lines.push(replace(band.text))
+      if (value >= band.min && value <= band.max)
+        lines.push(readOnly ? replace(band.text) : `Current state: ${replace(band.text)}`)
     }
     if (automaticUpdates && !readOnly)
       for (const modifier of def.modifiers)
