@@ -61,7 +61,7 @@ describe('Structured chat messages', () => {
 
   it('separates injected context blocks from each other and the roleplay instructions', async () => {
     const req = request()
-    req.parts.variableContext = '[Chat variables]\nHunger modifier → -1'
+    req.parts.variableContext = '[Chat variables]\nCurrent state: The character is hungry.'
     req.parts.placeContext = 'Place knowledge: The Forest\nLush undergrowth.'
     req.parts.compactionContext = 'Continuity summary:\nThey planned to have warm tea.'
     req.settings!.gaslight =
@@ -69,7 +69,7 @@ describe('Structured chat messages', () => {
     const { messages } = await toChatMessages(req, async (text) => text.length)
     expect(messages[0].role).to.equal('system')
     expect(messages[0].content).to.equal(
-      '[Chat variables]\nHunger modifier → -1\n\n' +
+      '[Chat variables]\nCurrent state: The character is hungry.\n\n' +
         'Place knowledge: The Forest\nLush undergrowth.\n\n' +
         'Continuity summary:\nThey planned to have warm tea.\n\n' +
         'Write the next roleplay reply.'
@@ -134,6 +134,31 @@ describe('Structured chat messages', () => {
     expect(messages.at(-1)?.role).to.equal('user')
     expect(messages.at(-1)?.content).to.include('Describe the weather.')
   })
+  for (const customTemplate of [false, true]) {
+    it(`renders modifier schema descriptions once with resolved names (custom template: ${customTemplate})`, async () => {
+      const req = request()
+      req.jsonSchema!.entities = { char: req.replyAs, sender: req.sender }
+      req.jsonSchema!.fields[1] = {
+        name: 'agnai_var_warming',
+        disabled: false,
+        type: { type: 'bool', description: '{{char}} receives a blanket from {{user}}.' },
+      }
+      if (customTemplate)
+        req.settings!.gaslight = '<system>Stay in character.</system>\n{{history}}'
+      const { messages } = await toChatMessages(req, async (text) => text.length)
+      const content = messages.at(-1)!.content as string
+      expect(content.split('Response schema:')).to.have.length(2)
+      expect(content.split('Return the next reply as a JSON object')).to.have.length(2)
+      expect(content).not.to.include('{{char}}')
+      expect(content).not.to.include('{{user}}')
+      const schema = JSON.parse(content.split('Response schema:\n\n')[1])
+      expect(schema.properties.agnai_var_warming.description).to.equal(
+        `${req.replyAs.name} receives a blanket from ${req.sender.handle}.`
+      )
+      expect(content).to.include('Evaluate each variable modifier')
+      expect(req.jsonSchema!.fields[1].type.description).to.include('{{char}}')
+    })
+  }
   it('starts a fresh structured response when continuing an assistant turn', async () => {
     const req = request()
     req.kind = 'continue'

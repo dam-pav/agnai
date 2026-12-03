@@ -109,6 +109,12 @@ export function getJsonSchemaPayload<T extends JsonSchemaFormat>(
     }
 
     const spec: any = { type: type === 'bool' ? 'boolean' : type, ...subtype }
+    if (typeof spec.description === 'string') {
+      const { char, user } = getNames(entities)
+      spec.description = spec.description
+        .replace(/{{char}}/gi, () => char)
+        .replace(/{{user}}/gi, () => user)
+    }
     if (spec.maxLength !== undefined && spec.maxLength <= 0) {
       delete spec.maxLength
     }

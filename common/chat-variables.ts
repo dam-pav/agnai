@@ -350,7 +350,10 @@ export function variableFields(defs: ResolvedVariable[]): JsonField[] {
         type: 'bool' as const,
         description: `${def.ownerName}: ${def.name}. Apply ${modifier.name} (${
           modifier.delta > 0 ? '+' : ''
-        }${modifier.delta}) only when: ${modifier.condition}`,
+        }${modifier.delta}) only when: ${modifier.condition.replace(
+          /{{char}}/gi,
+          () => def.ownerName
+        )}`,
       },
     }))
   )
@@ -472,15 +475,10 @@ export function variableContext(
   const lines = hasEditable
     ? [
         '[Chat variables]',
-        'The values and active context text below are authoritative facts about the current state of their owner. Apply them when deciding what happens in this response, before selecting modifiers. For the character you are portraying, this state governs their current emotions, motivations, capabilities, decisions, dialogue, and actions. When a current state conflicts with default personality traits, example dialogue, or behavior in earlier messages, the current state takes precedence; express the personality within those constraints. Reflect the consequences in what the character actually does, rather than merely mentioning the state while continuing incompatible behavior. For example, a normally fearless character who is currently very afraid and looking to flee should make choices driven by fear and escape. Scenario and place states constrain the situation and environment. Context for other characters describes their state; it does not grant knowledge of their private thoughts. These facts apply even when no modifiers are selected or automatic updates are disabled. Use the values supplied here for this response; modifier results take effect afterward.',
+        'The values and active context text below are authoritative facts about the current state of their owner. Apply them when deciding what happens in this response. For the character you are portraying, this state governs their current emotions, motivations, capabilities, decisions, dialogue, and actions. When a current state conflicts with default personality traits, example dialogue, or behavior in earlier messages, the current state takes precedence; express the personality within those constraints. Reflect the consequences in what the character actually does, rather than merely mentioning the state while continuing incompatible behavior. For example, a normally fearless character who is currently very afraid and looking to flee should make choices driven by fear and escape. Scenario and place states constrain the situation and environment. Context for other characters describes their state; it does not grant knowledge of their private thoughts. These facts apply even when no modifiers are selected or automatic updates are disabled. Use the values supplied here for this response; modifier results take effect afterward.',
       ]
     : []
-  if (hasEditable)
-    lines.push(
-      automaticUpdates
-        ? 'Select each modifier only if its condition occurs in this turn; otherwise return false. Evaluate each modifier using its condition, the current turn, and the current variable values and context text. Avoid duplicating changes already accounted for; a similar change in an earlier turn does not prevent applying the modifier again when its condition warrants it. Agnai calculates the new values after your response.'
-        : 'Automatic variable updates are disabled.'
-    )
+  if (hasEditable && !automaticUpdates) lines.push('Automatic variable updates are disabled.')
   for (const def of defs) {
     const readOnly = !!characterId && def.ownerKind === 'character' && def.ownerId !== characterId
     const value = state[def.id] ?? def.initial
@@ -500,13 +498,6 @@ export function variableContext(
       if (value >= band.min && value <= band.max)
         lines.push(readOnly ? replace(band.text) : `Current state: ${replace(band.text)}`)
     }
-    if (automaticUpdates && !readOnly)
-      for (const modifier of def.modifiers)
-        lines.push(
-          `${modifierField(def.id, modifier.id)}: ${replace(modifier.condition)} → ${
-            modifier.delta > 0 ? '+' : ''
-          }${modifier.delta}`
-        )
   }
   return lines.join('\n')
 }

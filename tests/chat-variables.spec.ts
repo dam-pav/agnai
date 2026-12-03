@@ -178,7 +178,7 @@ describe('Chat variables', () => {
     expect(variableState(all, [{ _id: 'reply', json: { variables: result } }])[bob.id]).to.equal(0)
     const ownTurn = participantVariableContext(chat, 'bob', {})
     expect(ownTurn).to.include('bob — Hunger: 0')
-    expect(ownTurn).to.include(modifierField(bob.id, 'warm'))
+    expect(ownTurn).not.to.include(modifierField(bob.id, 'warm'))
     expect(ownTurn).not.to.include('Alice — Temperature')
     const disabled = participantVariableContext(
       { ...chat, variableUpdatesDisabled: true },
@@ -358,6 +358,17 @@ describe('Chat variables', () => {
       .and.include('Other text')
     expect(variableContext([def], { [def.id]: 5.1 })).not.to.include('very cold')
     expect(variableContext([def], {}, 'You', false)).not.to.include(modifierField(def.id, 'warm'))
+  })
+  it('keeps state in context and modifier conditions in the schema with their owner names', () => {
+    const def = defs()[0]
+    const context = variableContext([def], {})
+    expect(context).to.include('Alice — Temperature: 0')
+    expect(context).to.include('Current state: Alice is very cold')
+    expect(context).not.to.include('agnai_var_')
+    expect(context).not.to.include('exposed to a heat source')
+    const field = variableFields([def])[0]
+    expect(field.type.description).to.include('Alice is exposed to a heat source')
+    expect(field.type.description).not.to.include('{{char}}')
   })
   it('validates malformed bounds, bands, modifier IDs, precision, and starting values', () => {
     for (const value of [

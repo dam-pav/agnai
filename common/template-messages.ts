@@ -5,6 +5,7 @@ import { AppSchema, TokenCounter } from './types'
 import { findLast } from './util'
 import { GenerateRequestV2 } from '/srv/adapter/type'
 import { getJsonSchemaPayload } from './guidance/json-schema'
+import { VARIABLE_PREFIX } from './chat-variables'
 
 export async function toChatMessages(req: GenerateRequestV2, counter: TokenCounter) {
   const fields = req.jsonSchema?.fields.filter((field) => !field.disabled) || []
@@ -16,6 +17,11 @@ export async function toChatMessages(req: GenerateRequestV2, counter: TokenCount
   const structuredInstruction = structured
     ? [
         structuredAction,
+        ...(fields.some((field) => field.name.startsWith(VARIABLE_PREFIX))
+          ? [
+              'Evaluate each variable modifier using its condition in the schema, the current turn, and the current variable values and context text. Select it only if its condition occurs in this turn; otherwise return false. Avoid duplicating changes already accounted for; a similar change in an earlier turn does not prevent applying the modifier again when its condition warrants it. Agnai calculates the new values after your response.',
+            ]
+          : []),
         'Use the exact property names and types below. Include every required property and no additional properties. Return the JSON object without Markdown fences.',
         'Response schema:',
         JSON.stringify(
@@ -23,7 +29,9 @@ export async function toChatMessages(req: GenerateRequestV2, counter: TokenCount
           null,
           2
         ),
-      ].join('\n\n')
+      ]
+        .join('\n\n')
+        .replace(/\n\n+/g, '\n\n')
     : ''
   const reasoning = req.settings?.reasoning
   const thinking = !!reasoning?.enabled && reasoning.effort !== 'none'
