@@ -122,7 +122,7 @@ export type GenerateOpts = { signal: AbortController; hint?: string; systemPromp
 )
 
 type ChatRequest = Awaited<ReturnType<typeof buildChatRequest>>
-type StreamOpts = { state?: 'error' | 'done' | 'complete' } & Exclude<
+type StreamOpts = { state?: 'error' | 'done' | 'complete'; responseToRecover?: string } & Exclude<
   GenerateOpts,
   { type: 'ooc' | 'send-noreply' | 'send-event:ooc' }
 > & {
@@ -149,12 +149,33 @@ async function streamResponse(opts: StreamOpts) {
   try {
     return await generateResponse(opts)
   } catch (err) {
-    if (opts.signal.signal.aborted) return localApi.result({})
+    if (opts.signal.signal.aborted && opts.state !== 'error') return localApi.result({})
+    retainFailedResponse(opts, err)
     throw err
   } finally {
     // A cancelled request must not clear the state of a newer generation.
     if (responses.getState().waiting?.signal === opts.signal) waiting(undefined)
   }
+}
+
+function retainFailedResponse(opts: StreamOpts, error: unknown) {
+  const responses = getStore('responses')
+  const { waiting: pending, partial, failedResponses } = responses.getState()
+  if (pending?.signal !== opts.signal) return
+  if (opts.kind === 'summary' || opts.kind === 'chat-query') return
+  const text =
+    opts.responseToRecover || joinThoughtTokens(partial?.tokens || '', partial?.thoughts || '')
+  if (!extractReasoning(text).content.trim()) return
+  responses.setState({
+    failedResponses: {
+      ...failedResponses,
+      [pending.chatId]: {
+        text,
+        error: error instanceof Error ? error.message : String(error),
+        characterId: pending.characterId,
+      },
+    },
+  })
 }
 
 async function generateResponse(opts: StreamOpts) {
@@ -288,12 +309,7 @@ async function generateResponse(opts: StreamOpts) {
         )
       } catch (ex: any) {
         opts.state = 'error'
-        toastStore.error(ex.message || 'Could not save the generated response')
-        getStore('responses').setState({
-          waiting: undefined,
-          partial: undefined,
-          retrying: undefined,
-        })
+        throw ex
       }
     }
   )
@@ -437,6 +453,12 @@ async function handleStreamTick(
         tick.json = hydrated
         console.log(inline(tick.json))
       }
+
+      const dialogue = tick.json
+        ? getJsonDialogue(tick.json, req.schema?.entities || { char: req.props.replyAs })
+        : parsed.content
+      if (dialogue.trim())
+        opts.responseToRecover = joinThoughtTokens(dialogue, parsed.thoughts.join('\n\n'))
 
       if (
         variableDefs.length > 0 &&
@@ -594,7 +616,8 @@ async function handlePostStreamResponse(input: {
         meta,
       }
 
-      await msgsApi.editMessageProps(replacing, { ...payload, assignTree: true })
+      const saved = await msgsApi.editMessageProps(replacing, { ...payload, assignTree: true })
+      if (saved?.error) throw new Error(saved.error)
       return
     }
 
@@ -603,13 +626,14 @@ async function handlePostStreamResponse(input: {
         throw new Error(`Unable to update message: Source message not found`)
       }
 
-      await msgsApi.editMessageProps(continuing, {
+      const saved = await msgsApi.editMessageProps(continuing, {
         msg: response,
         state: 'continued',
         json,
         meta,
         assignTree: true,
       })
+      if (saved?.error) throw new Error(saved.error)
 
       return
     }
@@ -622,7 +646,8 @@ async function handlePostStreamResponse(input: {
         update.imagePrompt = input.json.imageCaption
       }
 
-      await msgsApi.editMessageProps({ _id: opts.messageId, chatId }, update)
+      const saved = await msgsApi.editMessageProps({ _id: opts.messageId, chatId }, update)
+      if (saved?.error) throw new Error(saved.error)
       return
     }
 
@@ -644,7 +669,8 @@ async function handlePostStreamResponse(input: {
   }
 
   if (input.jsonCall && req.entities.settings.jsonEnabled === 'separate') {
-    await msgsApi.editMessageProps({ _id: messageId, chatId }, { json })
+    const saved = await msgsApi.editMessageProps({ _id: messageId, chatId }, { json })
+    if (saved?.error) throw new Error(saved.error)
     getStore('responses').setState({
       retrying: undefined,
       partial: undefined,
@@ -656,8 +682,7 @@ async function handlePostStreamResponse(input: {
   req.request.response = response
 
   if (canCreate) {
-    opts.state = 'complete'
-    await msgsApi.createMessage({
+    const saved = await msgsApi.createMessage({
       kind: opts.kind.startsWith('send-event') ? opts.kind : 'send-noreply',
       chatId,
       messageId: messageId, // Consider removing deterministic ID creation
@@ -668,6 +693,8 @@ async function handlePostStreamResponse(input: {
       meta,
       json,
     })
+    if (saved?.error) throw new Error(saved.error)
+    opts.state = 'complete'
   }
 
   getStore('responses').setState({

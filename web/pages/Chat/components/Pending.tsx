@@ -3,6 +3,9 @@ import Message from './Message'
 import { PresetContext } from '/web/store/preset-context'
 import { ChatContext } from '/web/store/context'
 import { responseStore } from '/web/store'
+import { Copy } from '/web/shared/Copy'
+import Button from '/web/shared/Button'
+import { extractReasoning } from '/common/reasoning'
 
 export const PendingMessages: Component<{
   ctx: ChatContext
@@ -16,10 +19,34 @@ export const PendingMessages: Component<{
     waiting: s.waiting,
     partial: s.partial,
     retrying: s.retrying,
+    failedResponses: s.failedResponses,
   }))
 
   return (
     <>
+      <Show when={response.failedResponses?.[props.ctx.chat?._id || '']}>
+        {(failed) => (
+          <div class="flex flex-col gap-3 rounded border border-[var(--bg-500)] p-3">
+            <div role="alert">Response could not be saved: {failed().error}</div>
+            <div class="flex items-center gap-3">
+              <Copy text={failed().text}>Copy response</Copy>
+              <Button
+                schema="secondary"
+                onClick={() => {
+                  const next = { ...response.failedResponses }
+                  delete next[props.ctx.chat?._id || '']
+                  responseStore.setState({ failedResponses: next })
+                }}
+              >
+                Dismiss
+              </Button>
+            </div>
+            <pre class="whitespace-pre-wrap font-[inherit]">
+              {extractReasoning(failed().text, { tags: props.preset.current?.reasoning }).content}
+            </pre>
+          </div>
+        )}
+      </Show>
       <Show when={props.ctx.flags.debug && false}>
         <div class="flex flex-col">
           <div>
