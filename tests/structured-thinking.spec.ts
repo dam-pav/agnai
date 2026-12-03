@@ -102,6 +102,30 @@ describe('Structured response thinking', () => {
     expect(app.emitted[0].json.values.response).to.equal('Hello')
   })
 
+  it('keeps visible text growing across every JSON stream boundary after thinking', async () => {
+    // Enumerate every cut, including escapes, Unicode escapes, and trailing
+    // modifier keys/booleans. The original text is an independent prefix oracle.
+    const fragments = ['Hello', ' "quoted"', '\\path', '\nnext line', '\t', '\u0001', ' ❄']
+    const app = fixture()
+    for (const left of fragments) {
+      for (const right of fragments) {
+        const answer = left + right
+        const wire = JSON.stringify({ "Alice's response": answer, modifier: false })
+        let previous = ''
+        for (let end = 1; end <= wire.length; end++) {
+          await app.tick('partial', '<think>Consider the reply</think>' + wire.slice(0, end))
+          const shown = reasoning.extractReasoning(app.emitted.at(-1).partial)
+          expect(shown.thoughts).to.deep.equal(['Consider the reply'])
+          // extractReasoning trims the displayed answer, so compare trimmed prefixes.
+          expect(answer.trim().startsWith(shown.content), wire.slice(0, end)).to.equal(true)
+          expect(shown.content.startsWith(previous), wire.slice(0, end)).to.equal(true)
+          previous = shown.content
+        }
+        expect(previous).to.equal(answer.trim())
+      }
+    }
+  })
+
   it('leaves structured replies without thinking unchanged', async () => {
     const app = fixture()
     await app.tick('done', '{"Alice\'s response":"Hello"}')

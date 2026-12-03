@@ -678,6 +678,41 @@ export function parsePartialJson(value: string, aliases?: Record<string, string>
     if (obj) return obj
   }
 
+  // Stream chunks can stop inside an escape, key, or modifier value. Recover
+  // completed members instead of clearing an answer already shown to the user.
+  const closers: string[] = []
+  let inString = false
+  let end = value.length
+  let lastMember = -1
+  for (let i = 0; i < value.length; i++) {
+    const char = value[i]
+    if (inString) {
+      if (char === '\\') {
+        const size = value[i + 1] === 'u' ? 6 : 2
+        if (i + size > value.length) {
+          end = i
+          break
+        }
+        i += size - 1
+      } else if (char === '"') {
+        inString = false
+      }
+      continue
+    }
+    if (char === '"') inString = true
+    else if (char === '{') closers.push('}')
+    else if (char === '[') closers.push(']')
+    else if (char === '}' || char === ']') closers.pop()
+    else if (char === ',' && closers.length === 1 && closers[0] === '}') lastMember = i
+  }
+  const repaired = value.slice(0, end) + (inString ? '"' : '') + closers.reverse().join('')
+  const partial = tryParse(repaired, aliases)
+  if (partial) return partial
+  if (lastMember > -1) {
+    const completed = tryParse(value.slice(0, lastMember) + '}', aliases)
+    if (completed) return completed
+  }
+
   return {}
 }
 
