@@ -403,9 +403,9 @@ describe('Chat variables', () => {
     expect(
       applyVariableModifiers([def], { [def.id]: 49 }, selections(def, true)).values[def.id]
     ).to.equal(50)
-    expect(() => applyVariableModifiers([def], {}, {})).to.throw('missing or invalid')
+    expect(() => applyVariableModifiers([def], {}, {})).to.throw('missing modifier selection')
     expect(() => applyVariableModifiers([def], {}, selections(def, 'true'))).to.throw(
-      'missing or invalid'
+      'invalid modifier selection'
     )
     expect(() =>
       applyVariableModifiers([def], {}, { ...selections(def), agnai_var_unknown: true })

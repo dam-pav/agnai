@@ -68,18 +68,29 @@ function fixture(options: { saveError?: string; kind?: string; invalidModifiers?
     console: { log: () => {} },
     Date,
   })
-  const prepared = schema.prepareJsonSchema(
-    {
-      schema: [],
-      response: '{{response}}',
-      history: '{{response}}',
-      imageCaption: '',
-      systemPrompt: '',
-      jailbreak: '',
-    },
-    { char: { name: 'Alice' } },
-    true
-  )!
+  const defs = options.invalidModifiers
+    ? ([
+        {
+          id: 'fear',
+          ownerKind: 'character',
+          ownerId: 'alice',
+          ownerName: 'Alice',
+          name: 'Fear',
+          initial: 0,
+          min: 0,
+          max: 100,
+          precision: 0,
+          modifiers: [
+            { id: 'scared', name: 'Scared', condition: 'A frightening event occurs', delta: 1 },
+            { id: 'calm', name: 'Calm', condition: 'The danger has passed', delta: -1 },
+          ],
+        },
+      ] as variables.ResolvedVariable[])
+    : []
+  const definition = variables.withVariableSchema(undefined, defs)
+  if (options.invalidModifiers)
+    definition.schema.push({ name: 'level', disabled: false, type: { type: 'integer' } })
+  const prepared = schema.prepareJsonSchema(definition, { char: { name: 'Alice' } }, true)!
   const input = {
     opts: { kind: options.kind || 'retry', signal },
     req: {
@@ -93,21 +104,7 @@ function fixture(options: { saveError?: string; kind?: string; invalidModifiers?
       },
       entities: {
         chat: {
-          variables: options.invalidModifiers
-            ? [
-                {
-                  id: 'fear',
-                  ownerKind: 'character',
-                  ownerId: 'alice',
-                  name: 'Fear',
-                  initial: 0,
-                  min: 0,
-                  max: 100,
-                  precision: 0,
-                  modifiers: [{ id: 'scared', condition: 'A frightening event occurs', delta: 1 }],
-                },
-              ]
-            : [],
+          variables: defs,
         },
         settings: {},
       },
@@ -124,7 +121,8 @@ function fixture(options: { saveError?: string; kind?: string; invalidModifiers?
     emitted,
     state,
     recover: (error: unknown) => exports.testRetain(input.opts, error),
-    tick: (state: string, response: string) => exports.testTick(input, { state, response }),
+    tick: (state: string, response: string, json?: unknown) =>
+      exports.testTick(input, { state, response, json }),
   }
 }
 
@@ -152,20 +150,94 @@ describe('Structured response thinking', () => {
     })
   }
 
-  it('retains the dialogue when modifier validation fails without saving invalid changes', async () => {
+  it('reports all field issues and retains the dialogue and raw model output', async () => {
     const app = fixture({ invalidModifiers: true })
+    const raw =
+      '<think>Plan</think>' +
+      JSON.stringify({
+        "Alice's response": 'A complete answer',
+        [variables.modifierField('fear', 'scared')]: 'true',
+        agnai_var_unknown: false,
+        extra: 1,
+      })
     let failed = false
     try {
-      await app.tick('done', '<think>Plan</think>{"Alice\'s response":"A complete answer"}')
+      await app.tick('done', raw)
     } catch (error) {
       failed = true
       app.recover(error)
     }
     expect(failed).to.equal(true)
     expect(app.state.failedResponses.chat.text).to.equal('<think>Plan</think>A complete answer')
-    expect(app.state.failedResponses.chat.error).to.include('modifier selection')
+    expect(app.state.failedResponses.chat.rawOutput).to.equal(raw)
+    const error = app.state.failedResponses.chat.error
+    expect(error).to.include('5 field issues')
+    expect(error).to.include('invalid modifier selection for Alice / Fear / Scared')
+    expect(error).to.include('missing modifier selection for Alice / Fear / Calm')
+    expect(error).to.include('missing field "level"')
+    expect(error).to.include('unknown modifier selection "agnai_var_unknown"')
+    expect(error).to.include('unexpected field "extra"')
     expect(app.saved).to.have.length(0)
   })
+
+  it('distinguishes malformed final JSON from a valid object missing fields', async () => {
+    const app = fixture({ invalidModifiers: true })
+    const raw = '{"Alice\'s response":"Beginning"'
+    try {
+      await app.tick('done', raw)
+    } catch (error) {
+      app.recover(error)
+    }
+    expect(app.state.failedResponses.chat.error).to.include('malformed or incomplete JSON')
+    expect(app.state.failedResponses.chat.text).to.equal('Beginning')
+    expect(app.state.failedResponses.chat.rawOutput).to.equal(raw)
+    expect(app.saved).to.have.length(0)
+  })
+
+  for (const finishReason of [undefined, 'length']) {
+    it(`reports reasoning-only output ${
+      finishReason ? 'with' : 'without'
+    } a known token limit`, async () => {
+      const app = fixture({ invalidModifiers: true })
+      const raw = '<think>Draft dialogue and consider which modifiers might apply.</think>'
+      if (finishReason) await app.tick('meta', '', { finish_reason: finishReason })
+      try {
+        await app.tick('done', raw)
+      } catch (error) {
+        app.recover(error)
+      }
+      const failed = app.state.failedResponses.chat
+      expect(failed.error).to.include('the model returned reasoning only')
+      expect(failed.error.includes('The provider reported an output-token limit')).to.equal(
+        !!finishReason
+      )
+      expect(failed.rawOutput).to.equal(raw)
+      expect(app.saved).to.have.length(0)
+    })
+  }
+
+  for (const kind of ['request', 'continue']) {
+    it(`saves a complete ${kind} with late-arriving modifier selections`, async () => {
+      const app = fixture({ kind, invalidModifiers: true })
+      await app.tick('partial', '{"Alice\'s response":"Next')
+      await app.tick(
+        'done',
+        '```json\n' +
+          JSON.stringify({
+            "Alice's response": 'Next sentence.',
+            [variables.modifierField('fear', 'scared')]: true,
+            [variables.modifierField('fear', 'calm')]: false,
+            level: 1,
+          }) +
+          '\n```'
+      )
+      const expected = kind === 'continue' ? 'Previous answer Next sentence.' : 'Next sentence.'
+      const savedText = kind === 'continue' ? app.saved[0].msg : app.saved[0].text
+      expect(savedText).to.equal(expected)
+      expect(app.saved[0].json.response).to.equal(expected)
+      expect(app.saved[0].json.variables.values.fear).to.equal(1)
+    })
+  }
 
   it('keeps thinking when a structured reply is saved', async () => {
     const app = fixture()

@@ -22,7 +22,10 @@ export type VoiceState = 'generating' | 'playing'
 
 export type ResponseState = {
   partial?: { id?: string; tokens?: string; thoughts?: string }
-  failedResponses?: Record<string, { text: string; error: string; characterId?: string }>
+  failedResponses?: Record<
+    string,
+    { text: string; error: string; rawOutput?: string; characterId?: string }
+  >
 
   /** Primarily controlled in bot-gen, but can be cleared in here in specific error conditions */
   waiting?: {

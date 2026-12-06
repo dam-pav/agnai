@@ -147,16 +147,16 @@ export const PromptSettings: Component<PresetTabProps> = (props) => {
             <div class="flex flex-col gap-1">
               <FormLabel
                 label="Reasoning Effort"
-                helperText="Typically the amount of your response length to use for reasoning"
+                helperText="The provider and model determine how much of the response length is used for reasoning."
               />
               <div class="flex w-full justify-start gap-1">
                 <Select
                   inline
                   items={[
                     { label: 'None', value: 'none' },
-                    { label: 'Low (20%)', value: 'low' },
-                    { label: 'Medium (50%)', value: 'medium' },
-                    { label: 'High (80%)', value: 'high' },
+                    { label: 'Low', value: 'low' },
+                    { label: 'Medium', value: 'medium' },
+                    { label: 'High', value: 'high' },
                     { label: 'Custom', value: 'custom' },
                   ]}
                   value={props.state.reasoning?.effort || 'low'}

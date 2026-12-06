@@ -27,9 +27,14 @@ export const PendingMessages: Component<{
       <Show when={response.failedResponses?.[props.ctx.chat?._id || '']}>
         {(failed) => (
           <div class="flex flex-col gap-3 rounded border border-[var(--bg-500)] p-3">
-            <div role="alert">Response could not be saved: {failed().error}</div>
+            <div role="alert">
+              <div>Response could not be saved.</div>
+              <div class="whitespace-pre-wrap break-words">{failed().error}</div>
+            </div>
             <div class="flex items-center gap-3">
-              <Copy text={failed().text}>Copy response</Copy>
+              <Show when={failed().text}>
+                <Copy text={failed().text}>Copy response</Copy>
+              </Show>
               <Button
                 schema="secondary"
                 onClick={() => {
@@ -44,6 +49,15 @@ export const PendingMessages: Component<{
             <pre class="whitespace-pre-wrap font-[inherit]">
               {extractReasoning(failed().text, { tags: props.preset.current?.reasoning }).content}
             </pre>
+            <Show when={failed().rawOutput}>
+              {(rawOutput) => (
+                <details>
+                  <summary class="cursor-pointer">Raw model output</summary>
+                  <Copy text={rawOutput()}>Copy raw output</Copy>
+                  <pre class="whitespace-pre-wrap break-words">{rawOutput()}</pre>
+                </details>
+              )}
+            </Show>
           </div>
         )}
       </Show>

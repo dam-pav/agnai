@@ -23,6 +23,7 @@ export async function toChatMessages(req: GenerateRequestV2, counter: TokenCount
             ]
           : []),
         'Use the exact property names and types below. Include every required property and no additional properties. Return the JSON object without Markdown fences.',
+        'Keep planning brief and emit the final JSON as soon as the reply is ready.',
         'Response schema:',
         JSON.stringify(
           getJsonSchemaPayload(fields, 'openai', req.jsonSchema!.entities).json_schema.schema,

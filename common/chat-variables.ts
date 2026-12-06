@@ -1,4 +1,5 @@
 import type { JsonField, JsonOutput } from './prompt'
+import type { prepareJsonSchema } from './guidance/json-schema'
 import type { ResponseSchema } from './types/library'
 import type { AppSchema } from './types'
 
@@ -414,9 +415,8 @@ export function applyVariableModifiers(
     selections && typeof selections === 'object' && !Array.isArray(selections),
     'invalid modifier output'
   )
-  const allowed = new Set(variableFields(defs).map((field) => field.name))
-  for (const key of Object.keys(selections))
-    check(!key.startsWith(VARIABLE_PREFIX) || allowed.has(key), 'unknown modifier selection')
+  const issues = modifierSelectionIssues(defs, selections)
+  check(!issues.length, issues.join('\n'))
   const values: Record<string, number> = {}
   const changes: VariableChange[] = []
   for (const def of defs) {
@@ -424,11 +424,7 @@ export function applyVariableModifiers(
     const selected: VariableModifier[] = []
     for (const modifier of def.modifiers) {
       const value = selections[modifierField(def.id, modifier.id)]
-      check(
-        typeof value === 'boolean',
-        `missing or invalid modifier selection for ${def.name}: ${modifier.name}`
-      )
-      if (value) selected.push(modifier)
+      if (value === true) selected.push(modifier)
     }
     const after = normalizeVariableValue(
       def,
@@ -446,6 +442,118 @@ export function applyVariableModifiers(
   }
   return { values, changes }
 }
+
+function modifierSelectionIssues(defs: ResolvedVariable[], selections: Record<string, unknown>) {
+  const issues: string[] = []
+  const allowed = new Set(variableFields(defs).map((field) => field.name))
+  for (const key of Object.keys(selections)) {
+    if (key.startsWith(VARIABLE_PREFIX) && !allowed.has(key))
+      issues.push(`unknown modifier selection ${JSON.stringify(key)}`)
+  }
+  for (const def of defs) {
+    for (const modifier of def.modifiers) {
+      const key = modifierField(def.id, modifier.id)
+      const label = `modifier selection for ${def.ownerName} / ${def.name} / ${modifier.name}`
+      if (!Object.hasOwn(selections, key)) issues.push(`missing ${label}`)
+      else if (typeof selections[key] !== 'boolean')
+        issues.push(`invalid ${label} (expected true or false)`)
+    }
+  }
+  return issues
+}
+
+/** Validate the final model output before the streaming hydrator can repair or drop fields. */
+export function parseVariableOutput(
+  raw: string,
+  schema: NonNullable<ReturnType<typeof prepareJsonSchema>>,
+  defs: ResolvedVariable[],
+  completion: { hasReasoning: boolean; finishReason?: unknown }
+): JsonOutput {
+  const body = raw.trim()
+  const hitTokenLimit =
+    completion.finishReason === 'length' ||
+    completion.finishReason === 'max_tokens' ||
+    completion.finishReason === 'max_output_tokens' ||
+    completion.finishReason === 'MAX_TOKENS'
+  if (!body) {
+    const message = completion.hasReasoning
+      ? 'the model returned reasoning only and did not produce the JSON response'
+      : 'the model did not produce a JSON response'
+    check(
+      false,
+      hitTokenLimit ? `${message}. The provider reported an output-token limit.` : message
+    )
+  }
+  const fenced = /^```(?:json)?\s+([\s\S]*?)\s*```$/i.exec(body)
+  const json = fenced?.[1] ?? body
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(json)
+  } catch {
+    check(
+      false,
+      hitTokenLimit
+        ? 'the provider reported an output-token limit and the JSON response is malformed or incomplete'
+        : 'the model returned malformed or incomplete JSON'
+    )
+  }
+  check(
+    parsed && typeof parsed === 'object' && !Array.isArray(parsed),
+    'expected a JSON object from the model'
+  )
+  const values = parsed as Record<string, unknown>
+  const issues = modifierSelectionIssues(defs, values)
+  const allowed = new Set<string>()
+  for (const field of schema.schema) {
+    const name = field.name
+    if (name.startsWith(VARIABLE_PREFIX)) continue
+    allowed.add(name)
+    const isResponse = schema.aliases[name] === 'response'
+    if (isResponse) allowed.add('response')
+    const key = isResponse && !Object.hasOwn(values, name) ? 'response' : name
+    const value = values[key]
+    const label = JSON.stringify(name)
+    if (!Object.hasOwn(values, key)) {
+      issues.push(`missing field ${label}`)
+      continue
+    }
+    switch (field.type.type) {
+      case 'string':
+        if (typeof value !== 'string') issues.push(`invalid field ${label} (expected a string)`)
+        else if (isResponse && !value.trim()) issues.push(`empty field ${label}`)
+        else if (
+          field.type.maxLength &&
+          field.type.maxLength > 0 &&
+          [...value].length > field.type.maxLength
+        )
+          issues.push(`field ${label} exceeds ${field.type.maxLength} characters`)
+        break
+      case 'integer':
+        if (!Number.isInteger(value)) issues.push(`invalid field ${label} (expected an integer)`)
+        break
+      case 'enum':
+        if (typeof value !== 'string' || !field.type.enum.includes(value))
+          issues.push(`invalid field ${label} (expected one of ${JSON.stringify(field.type.enum)})`)
+        break
+      case 'bool':
+        if (typeof value !== 'boolean')
+          issues.push(`invalid field ${label} (expected true or false)`)
+        break
+    }
+  }
+  for (const key of Object.keys(values)) {
+    if (!key.startsWith(VARIABLE_PREFIX) && !allowed.has(key))
+      issues.push(`unexpected field ${JSON.stringify(key)}`)
+  }
+  check(
+    !issues.length,
+    `the response has ${issues.length} field ${
+      issues.length === 1 ? 'issue' : 'issues'
+    }.\n${issues.join('\n')}`
+  )
+  return schema.hydrator(json)
+}
+
 export function finalizeVariableOutput(
   output: JsonOutput,
   defs: ResolvedVariable[],

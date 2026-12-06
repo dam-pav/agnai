@@ -7,6 +7,7 @@ import {
   variableState,
   participantVariableContext,
   finalizeVariableOutput,
+  parseVariableOutput,
 } from '/common/chat-variables'
 import { UnwrapBody, assertValid } from '/common/valid'
 import { store } from '../../db'
@@ -23,6 +24,8 @@ import { mapPresetsToAdapter } from '/common/presets'
 import { isDefaultTemplate, templates } from '/common/presets/templates'
 import { Response } from 'express'
 import { getAdapter } from '/common/adapters'
+import { extractReasoning } from '/common/reasoning'
+import { joinThoughtTokens } from '/common/requests/util'
 import {
   getResponseVariable,
   prepareJsonSchema,
@@ -273,6 +276,7 @@ export const generateMessageV2 = handle(async (req, res) => {
 
   let hydration: JsonOutput | undefined
   let jsonPartial: any
+  let receivedThoughts = false
 
   let generated = body.response || ''
   let retries: string[] = []
@@ -431,6 +435,11 @@ export const generateMessageV2 = handle(async (req, res) => {
           continue
         }
 
+        if ('thoughts' in gen) {
+          if (gen.thoughts?.trim()) receivedThoughts = true
+          continue
+        }
+
         if ('prompt' in gen) {
           sendMsgOne(ents, { type: 'service-prompt', id: messageId, prompt: gen.prompt })
           continue
@@ -480,9 +489,9 @@ export const generateMessageV2 = handle(async (req, res) => {
     req.socket.removeAllListeners('end')
 
     generated = stripLeadingSpeakerName(generated, replyAs.name)
-    generated = body.kind === 'continue' ? `${body.continuing.msg} ${generated}` : generated
-    if (hydration?.response) {
-      generated = hydration.response
+    if (!variableGeneration) {
+      generated = body.kind === 'continue' ? `${body.continuing.msg} ${generated}` : generated
+      if (hydration?.response) generated = hydration.response
     }
 
     cancelled = cancelled || signal?.signal.aborted === true
@@ -501,8 +510,17 @@ export const generateMessageV2 = handle(async (req, res) => {
     return
   }
 
-  if (schema && (!hydration || generated.trim().startsWith('{')))
+  let thoughts = ''
+  if (variableGeneration && schema) {
+    const parsed = extractReasoning(generated, { tags: ents.preset.reasoning })
+    hydration = parseVariableOutput(parsed.content, schema, variableDefs, {
+      hasReasoning: receivedThoughts || parsed.thoughts.length > 0,
+      finishReason: meta.finish_reason ?? meta.stop,
+    })
+    thoughts = parsed.thoughts.join('\n\n')
+  } else if (schema && (!hydration || generated.trim().startsWith('{'))) {
     hydration = schema.hydrator(generated)
+  }
   if (hydration && schema && body.kind === 'continue')
     hydration = continueJsonDialogue(hydration, body.continuing.msg, body, schema.hydrator)
 
@@ -518,7 +536,7 @@ export const generateMessageV2 = handle(async (req, res) => {
   const parent = getNewMessageParent(body, userMsg)
 
   if (hydration?.response) {
-    generated = getJsonDialogue(hydration, body)
+    generated = joinThoughtTokens(getJsonDialogue(hydration, body), thoughts)
   }
 
   if (meta.probs) {

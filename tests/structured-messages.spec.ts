@@ -112,6 +112,7 @@ describe('Structured chat messages', () => {
       if (mode === 'explicit system') req.systemPrompt = 'Stay in character.'
       const { messages } = await toChatMessages(req, async (text) => text.length)
       const content = messages.at(-1)!.content as string
+      expect(content).to.include('Keep planning brief and emit the final JSON')
       const schema = JSON.parse(content.split('Response schema:\n\n')[1])
       expect(schema).to.deep.equal(
         getJsonSchemaPayload(

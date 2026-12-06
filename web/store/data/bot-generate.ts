@@ -6,6 +6,7 @@ import {
   participantVariableContext,
   withVariableSchema,
   finalizeVariableOutput,
+  parseVariableOutput,
   assertVariableSupport,
 } from '/common/chat-variables'
 import { v4 } from 'uuid'
@@ -122,10 +123,11 @@ export type GenerateOpts = { signal: AbortController; hint?: string; systemPromp
 )
 
 type ChatRequest = Awaited<ReturnType<typeof buildChatRequest>>
-type StreamOpts = { state?: 'error' | 'done' | 'complete'; responseToRecover?: string } & Exclude<
-  GenerateOpts,
-  { type: 'ooc' | 'send-noreply' | 'send-event:ooc' }
-> & {
+type StreamOpts = {
+  state?: 'error' | 'done' | 'complete'
+  responseToRecover?: string
+  rawOutputToRecover?: string
+} & Exclude<GenerateOpts, { type: 'ooc' | 'send-noreply' | 'send-event:ooc' }> & {
     onTick?: TickHandler
   }
 
@@ -164,13 +166,15 @@ function retainFailedResponse(opts: StreamOpts, error: unknown) {
   if (pending?.signal !== opts.signal) return
   if (opts.kind === 'summary' || opts.kind === 'chat-query') return
   const text =
-    opts.responseToRecover || joinThoughtTokens(partial?.tokens || '', partial?.thoughts || '')
-  if (!extractReasoning(text).content.trim()) return
+    opts.responseToRecover ||
+    (partial ? joinThoughtTokens(partial.tokens || '', partial.thoughts || '') : '')
+  if (!opts.rawOutputToRecover?.trim() && (!text || !extractReasoning(text).content.trim())) return
   responses.setState({
     failedResponses: {
       ...failedResponses,
       [pending.chatId]: {
         text,
+        rawOutput: opts.rawOutputToRecover,
         error: error instanceof Error ? error.message : String(error),
         characterId: pending.characterId,
       },
@@ -439,49 +443,61 @@ async function handleStreamTick(
       if (opts.signal.signal.aborted && variableDefs.length) return
       opts.state = 'done'
       const trimmed = sanitize(prefix + tick.response)
-      const parsed = extractReasoning(trimmed, { tags: req.request.settings?.reasoning })
-      let hydrated = input.jsonCall ? req.schema?.hydrator?.(parsed.content) : undefined
-      if (hydrated && req.request.continuing && req.schema)
-        hydrated = continueJsonDialogue(
-          hydrated,
-          req.request.continuing.msg,
-          req.schema.entities,
-          req.schema.hydrator
-        )
-
-      if (hydrated) {
-        tick.json = hydrated
-        console.log(inline(tick.json))
-      }
+      const parsed = extractReasoning(input.jsonCall ? sanitize(tick.response) : trimmed, {
+        tags: req.request.settings?.reasoning,
+      })
+      const schema = req.schema
+      const hydrated = input.jsonCall ? schema?.hydrator(parsed.content) : undefined
+      if (hydrated) tick.json = hydrated
 
       const dialogue = tick.json
-        ? getJsonDialogue(tick.json, req.schema?.entities || { char: req.props.replyAs })
+        ? getJsonDialogue(tick.json, schema?.entities || { char: req.props.replyAs })
         : parsed.content
       if (dialogue.trim())
         opts.responseToRecover = joinThoughtTokens(dialogue, parsed.thoughts.join('\n\n'))
 
-      if (
+      const variableGeneration =
         variableDefs.length > 0 &&
         !req.entities.chat.variableUpdatesDisabled &&
         opts.kind !== 'summary' &&
         opts.kind !== 'chat-query'
-      ) {
-        if (!tick.json)
+      if (variableGeneration) {
+        opts.rawOutputToRecover = tick.response
+        if (!input.jsonCall || !schema)
           throw new Error(
             'The model did not return structured variable output. No variable changes were saved.'
           )
+        tick.json = parseVariableOutput(parsed.content, schema, variableDefs, {
+          hasReasoning: parsed.thoughts.length > 0,
+          finishReason: meta.finish_reason ?? meta.stop,
+        })
+      }
+
+      if (tick.json && req.request.continuing && schema)
+        tick.json = continueJsonDialogue(
+          tick.json,
+          req.request.continuing.msg,
+          schema.entities,
+          schema.hydrator
+        )
+
+      if (variableGeneration && tick.json) {
         tick.json = finalizeVariableOutput(tick.json, variableDefs, req.props.variableBefore)
       }
 
+      if (tick.json) console.log(inline(tick.json))
+
+      const response = tick.json
+        ? joinThoughtTokens(
+            getJsonDialogue(tick.json, schema?.entities || { char: req.props.replyAs }),
+            parsed.thoughts.join('\n\n')
+          )
+        : trimmed
+      if (response.trim()) opts.responseToRecover = response
       await handlePostStreamResponse({
         opts,
         req,
-        response: tick.json
-          ? joinThoughtTokens(
-              getJsonDialogue(tick.json, req.schema?.entities || { char: req.props.replyAs }),
-              parsed.thoughts.join('\n\n')
-            )
-          : trimmed,
+        response,
         meta: input.meta,
         json: tick.json,
         jsonCall: input.jsonCall,
